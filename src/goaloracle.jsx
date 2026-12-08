@@ -3881,7 +3881,7 @@ const GoalOracle = () => {
         }} />
       ))}</div>}
       <Nav />
-      <NewsTicker />
+      {featureFlags.newsEnabled && <NewsTicker />}
       <ViewMeta view={view} />
 
       {view === 'landing' && <Landing />}
@@ -4007,7 +4007,7 @@ const GoalOracle = () => {
           which would otherwise destroy the drawer's DOM and reset its scroll
           position). Toggle is visible only on Classic leagues' predictions
           tab; drawer can always render (hidden off-canvas when closed). */}
-      {view === 'detail' && selLeague?.predictionMode !== 'simple' && featureFlags.classicEnabled !== false && detailTab === 'predictions' && (
+      {view === 'detail' && selLeague?.predictionMode !== 'simple' && featureFlags.classicEnabled !== false && featureFlags.liveStandingsEnabled && detailTab === 'predictions' && (
         <LiveStandingsToggle
           open={standingsOpen}
           onToggle={() => setStandingsOpen(v => !v)}
@@ -4015,7 +4015,7 @@ const GoalOracle = () => {
         />
       )}
       <LiveStandingsDrawer
-        open={standingsOpen && view === 'detail' && selLeague?.predictionMode !== 'simple' && featureFlags.classicEnabled !== false}
+        open={standingsOpen && view === 'detail' && selLeague?.predictionMode !== 'simple' && featureFlags.classicEnabled !== false && featureFlags.liveStandingsEnabled}
         onClose={() => setStandingsOpen(false)}
         predictions={preds}
       />

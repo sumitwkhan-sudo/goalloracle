@@ -53,8 +53,9 @@ export default async function handler(req, res) {
     if (type === 'flags') {
       // Admin-toggleable feature flags. Public so unauthenticated visitors
       // (landing page) get the same hide/show treatment as logged-in users.
-      // Defaults: Quick Picks on, Classic on. Once an admin flips a flag
-      // it persists in /settings/featureFlags.
+      // Opt-out flags (Quick Picks) default to on; opt-in flags (Classic,
+      // and the cost-sensitive News / Insights / Live Standings surfaces)
+      // default to off, so an unconfigured deployment incurs no spend.
       const snap = await db.collection('settings').doc('featureFlags').get();
       const stored = snap.exists ? (snap.data() || {}) : {};
       // Short edge cache so changes propagate within a minute without
@@ -62,7 +63,10 @@ export default async function handler(req, res) {
       res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
       return res.status(200).json({
         quickPicksEnabled: stored.quickPicksEnabled !== false,
-        classicEnabled: stored.classicEnabled !== false,
+        classicEnabled: stored.classicEnabled === true,
+        newsEnabled: stored.newsEnabled === true,
+        insightsEnabled: stored.insightsEnabled === true,
+        liveStandingsEnabled: stored.liveStandingsEnabled === true,
       });
     }
 

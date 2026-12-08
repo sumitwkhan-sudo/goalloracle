@@ -219,7 +219,13 @@ export default async function handler(req, res) {
       // and read by every client on mount via /api/public?type=flags.
       // Allowed flags are whitelisted so a typo can't write arbitrary
       // keys onto the doc.
-      const ALLOWED = new Set(['quickPicksEnabled', 'classicEnabled']);
+      const ALLOWED = new Set([
+        'quickPicksEnabled',
+        'classicEnabled',
+        'newsEnabled',
+        'insightsEnabled',
+        'liveStandingsEnabled',
+      ]);
       const { flag, value } = req.body;
       if (!ALLOWED.has(flag)) return res.status(400).json({ error: `Unknown flag: ${flag}` });
       if (typeof value !== 'boolean') return res.status(400).json({ error: 'value must be boolean' });

@@ -5604,6 +5604,11 @@ body.light .lsd-head,
   gap: 0.85rem;
   align-items: start;
 }
+/* Insights panel toggled off via featureFlags.insightsEnabled — pane
+   collapses to a single column so the left pane takes the full width. */
+.td-grid.td-grid-single {
+  grid-template-columns: 1fr;
+}
 /* Panes are layout containers, not cards — items inside (lock row, live
    row, results block, insight cards) carry their own visual treatment.
    Without this, an empty left pane painted a tall empty card mismatched

@@ -61,14 +61,26 @@ const AdminDashboard = ({ userData, platformStats, matchResults, allLeagues, not
   // Feature flag toggle — pessimistic: tell the user immediately on
    // failure rather than letting the UI drift out of sync with the
    // server. Live subscription in App will update featureFlags after
-   // a successful write.
+   // a successful write. Opt-out flags (Quick Picks) use the `!== false`
+   // next-state calc; opt-in flags treat missing/false as off.
+  const FLAG_LABELS = {
+    quickPicksEnabled: 'Quick Picks',
+    classicEnabled: 'Classic Predictions',
+    newsEnabled: 'News (ticker + dashboard feed)',
+    insightsEnabled: 'Dashboard insights',
+    liveStandingsEnabled: 'Live standings drawer',
+  };
+  const OPT_OUT_FLAGS = new Set(['quickPicksEnabled']);
   const [flagBusy, setFlagBusy] = useState(null);
   const toggleFeatureFlag = async (flag) => {
     setFlagBusy(flag);
     try {
-      const next = !(featureFlags[flag] !== false);
+      const currentlyOn = OPT_OUT_FLAGS.has(flag)
+        ? featureFlags[flag] !== false
+        : featureFlags[flag] === true;
+      const next = !currentlyOn;
       await adminSetFeatureFlag(flag, next);
-      notify(`${flag === 'classicEnabled' ? 'Classic Predictions' : 'Quick Picks'} ${next ? 'enabled' : 'disabled'}`);
+      notify(`${FLAG_LABELS[flag] || flag} ${next ? 'enabled' : 'disabled'}`);
     } catch (e) {
       notify('Toggle failed: ' + e.message, 'error');
     } finally {
@@ -789,6 +801,57 @@ const AdminDashboard = ({ userData, platformStats, matchResults, allLeagues, not
               >
                 <span className="admin-flag-switch-knob" />
                 <span className="admin-flag-switch-label">{featureFlags.classicEnabled !== false ? 'ON' : 'OFF'}</span>
+              </button>
+            </div>
+            <div className="admin-flag-row">
+              <div className="admin-flag-text">
+                <strong>News ticker &amp; dashboard feed</strong>
+                <span>World Cup 26 team-news marquee under the navbar plus the dashboard news card. Off = no <code>/api/news</code> invocations and no Google News RSS fetches. Default off to minimise serverless spend; flip on when you want the content back.</span>
+              </div>
+              <button
+                type="button"
+                className={`admin-flag-switch ${featureFlags.newsEnabled ? 'is-on' : 'is-off'}`}
+                onClick={() => toggleFeatureFlag('newsEnabled')}
+                disabled={flagBusy === 'newsEnabled'}
+                aria-pressed={!!featureFlags.newsEnabled}
+                aria-label="Toggle news ticker and dashboard feed"
+              >
+                <span className="admin-flag-switch-knob" />
+                <span className="admin-flag-switch-label">{featureFlags.newsEnabled ? 'ON' : 'OFF'}</span>
+              </button>
+            </div>
+            <div className="admin-flag-row">
+              <div className="admin-flag-text">
+                <strong>Dashboard insights</strong>
+                <span>Boldest-call, Most-contested, and Bracket-survival cards on the dashboard right rail. Off = three fewer Firestore consensus reads per dashboard view. Default off.</span>
+              </div>
+              <button
+                type="button"
+                className={`admin-flag-switch ${featureFlags.insightsEnabled ? 'is-on' : 'is-off'}`}
+                onClick={() => toggleFeatureFlag('insightsEnabled')}
+                disabled={flagBusy === 'insightsEnabled'}
+                aria-pressed={!!featureFlags.insightsEnabled}
+                aria-label="Toggle dashboard insight cards"
+              >
+                <span className="admin-flag-switch-knob" />
+                <span className="admin-flag-switch-label">{featureFlags.insightsEnabled ? 'ON' : 'OFF'}</span>
+              </button>
+            </div>
+            <div className="admin-flag-row">
+              <div className="admin-flag-text">
+                <strong>Live standings drawer</strong>
+                <span>Real-time leaderboard drawer shown while a user is filling in Classic predictions. Subscribes to live aggregate updates. Requires Classic Predictions to be on. Default off.</span>
+              </div>
+              <button
+                type="button"
+                className={`admin-flag-switch ${featureFlags.liveStandingsEnabled ? 'is-on' : 'is-off'}`}
+                onClick={() => toggleFeatureFlag('liveStandingsEnabled')}
+                disabled={flagBusy === 'liveStandingsEnabled'}
+                aria-pressed={!!featureFlags.liveStandingsEnabled}
+                aria-label="Toggle live standings drawer"
+              >
+                <span className="admin-flag-switch-knob" />
+                <span className="admin-flag-switch-label">{featureFlags.liveStandingsEnabled ? 'ON' : 'OFF'}</span>
               </button>
             </div>
             <p className="admin-flag-note">

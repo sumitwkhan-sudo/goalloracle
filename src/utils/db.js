@@ -485,13 +485,21 @@ export async function adminAssignWallet(targetUserId, walletAddress) {
 }
 
 // ---- FEATURE FLAGS (admin-toggleable, read by every client on mount) ----
-// Defaults: Classic is opt-in. Quick Picks is the product surface; the
-// Classic flow is preserved in code for re-enabling later but stays
-// hidden from the UI unless /settings/featureFlags has classicEnabled
-// set to literal true.
+// Two shapes:
+//   `!== false` flags default ON (opt-out safety switch — e.g. Quick Picks).
+//   `=== true`  flags default OFF (opt-in; the feature stays dormant and
+//               causes zero network/Firestore cost until an admin flips
+//               it on in Settings → Feature flags).
+// Cost-sensitive surfaces (news, dashboard insights, live standings) use
+// the opt-in shape so an unconfigured deployment incurs no spend for
+// them. Flipping one on in the admin UI propagates to every connected
+// client within ~60s via the Firestore subscription below.
 export const DEFAULT_FEATURE_FLAGS = {
   quickPicksEnabled: true,
   classicEnabled: false,
+  newsEnabled: false,
+  insightsEnabled: false,
+  liveStandingsEnabled: false,
 };
 
 export async function fetchFeatureFlags() {
@@ -502,6 +510,9 @@ export async function fetchFeatureFlags() {
     return {
       quickPicksEnabled: data.quickPicksEnabled !== false,
       classicEnabled: data.classicEnabled === true,
+      newsEnabled: data.newsEnabled === true,
+      insightsEnabled: data.insightsEnabled === true,
+      liveStandingsEnabled: data.liveStandingsEnabled === true,
     };
   } catch {
     return { ...DEFAULT_FEATURE_FLAGS };
@@ -522,6 +533,9 @@ export function subscribeToFeatureFlags(callback) {
     callback({
       quickPicksEnabled: data.quickPicksEnabled !== false,
       classicEnabled: data.classicEnabled === true,
+      newsEnabled: data.newsEnabled === true,
+      insightsEnabled: data.insightsEnabled === true,
+      liveStandingsEnabled: data.liveStandingsEnabled === true,
     });
   }, (err) => {
     console.warn('[featureFlags] subscription error (keeping last value):', err?.message || err);

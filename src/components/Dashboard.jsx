@@ -207,7 +207,7 @@ export default function Dashboard({
         quickPicksIncomplete={quickPicksIncomplete}
       />
 
-      <div className="td-grid">
+      <div className={`td-grid${featureFlags.insightsEnabled ? '' : ' td-grid-single'}`}>
         {/* Time-sensitive pane — what needs your attention now */}
         <div className="td-pane">
           {nextLock && featureFlags.classicEnabled !== false ? (
@@ -263,16 +263,20 @@ export default function Dashboard({
 
         {/* Insights pane — meta-commentary on the user's bracket. Each card
             self-gates on having enough data to be meaningful, so the pane
-            collapses gracefully when consensus is thin. */}
-        <aside className="td-pane td-pane-side">
-          <div className="td-section-label">Insights</div>
-          {uData?.id && <BoldestCallCard userId={uData.id} leagueId="global-simple" />}
-          <MostContestedCard leagueId="global-simple" />
-          {uData?.id && <BracketSurvivalCard userId={uData.id} leagueId="global-simple" />}
-        </aside>
+            collapses gracefully when consensus is thin. The whole aside
+            is gated on featureFlags.insightsEnabled so an admin can shut
+            off the three consensus fetches site-wide for cost reasons. */}
+        {featureFlags.insightsEnabled && (
+          <aside className="td-pane td-pane-side">
+            <div className="td-section-label">Insights</div>
+            {uData?.id && <BoldestCallCard userId={uData.id} leagueId="global-simple" />}
+            <MostContestedCard leagueId="global-simple" />
+            {uData?.id && <BracketSurvivalCard userId={uData.id} leagueId="global-simple" />}
+          </aside>
+        )}
       </div>
 
-      <NewsFeed />
+      {featureFlags.newsEnabled && <NewsFeed />}
 
       {/* Bottom strip — leagues. Friends section is a placeholder until the
           friend-graph layer lands; leaving the cell so the layout doesn't
