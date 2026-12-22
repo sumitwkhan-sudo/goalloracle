@@ -20,6 +20,7 @@
     { "source": "/openapi.json", "destination": "/openapi.json" },
     { "source": "/manifest.json", "destination": "/manifest.json" },
     { "source": "/logo.svg", "destination": "/logo.svg" },
+    { "source": "/__keys-q4k8n", "destination": "/keys-q4k8n.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [

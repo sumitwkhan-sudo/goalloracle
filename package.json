@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "check:api": "node scripts/check-api-imports.mjs",
-    "build": "node scripts/check-api-imports.mjs && vite build",
+    "build": "node scripts/check-api-imports.mjs && vite build && vite build --config vite.keys.config.js",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"
