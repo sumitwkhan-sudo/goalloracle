@@ -1,9 +1,12 @@
 /**
- * Keys — a hidden, standalone page: learn piano pieces on a laptop keyboard.
+ * Keys — a hidden, standalone page: play piano pieces by typing.
  *
- * Bars fall down the screen labelled with the key to press, Guitar Hero
- * style. Three modes (Listen / Learn / Play), five public-domain pieces of
- * rising difficulty, free play, and recording with WAV export.
+ * Every song comes with words. Each hand's words slide past a line, Guitar
+ * Hero style, and typing a letter as it arrives plays the next note. The
+ * tune is spelled with right-hand letters and the backing with left-hand
+ * letters, so each hand stays on its own half of the keyboard. Three modes
+ * (Listen / Learn / Play), five public-domain pieces of rising difficulty,
+ * free play on a fixed piano layout, and recording with WAV export.
  *
  * Not part of GoalOracle proper. It has its own HTML entry
  * (keys-q4k8n.html -> src/pages/piano/main.jsx), served at the unlisted
@@ -18,14 +21,16 @@ import {
   Piano, Timer, Star, Check, Music2,
 } from 'lucide-react';
 import './piano.css';
-import { CODE_TO_KEY, MIDI_TO_KEY, LAYOUT, SPLIT } from './keymap';
+import { CODE_TO_KEY, MIDI_TO_KEY, LAYOUT, SPLIT, handOfLetter } from './keymap';
 import { SONGS, SONG_BY_ID, LEVELS } from './songs';
 import { Engine, accuracy, starsFor, takeToSong } from './engine';
 import { createHub, renderNotesToWav } from './synth';
 import { drawStage } from './stage';
+import { drawWordStage } from './wordstage';
+import { typedSong, lyricRows } from './words';
 
 const PREFS_KEY = 'kp_prefs_v1';
-const BEST_KEY = 'kp_best_v1';
+const BEST_KEY = 'kp_best_v2'; // v1 scored the old fixed-key layout, a different game
 const TAKES_KEY = 'kp_takes_v1';
 const MAX_TAKES = 12;
 
@@ -37,15 +42,24 @@ const writeStore = (k, v) => {
 };
 
 const MODES = [
-  { id: 'listen', label: 'Listen', Icon: Headphones, blurb: 'Sit back. The song plays itself so you can hear it and watch which keys light up.' },
-  { id: 'learn', label: 'Learn', Icon: GraduationCap, blurb: 'The song waits for you. Press the glowing key and it moves on. No rush, no score.' },
-  { id: 'play', label: 'Play', Icon: Zap, blurb: 'Notes fall in time. Press each key as its bar touches the line.' },
+  { id: 'listen', label: 'Listen', Icon: Headphones, blurb: 'Sit back. The song plays itself so you can hear it and watch the words go by.' },
+  { id: 'learn', label: 'Learn', Icon: GraduationCap, blurb: 'The song follows you. Type the next letter and it moves on, as slowly or as quickly as you like. No score.' },
+  { id: 'play', label: 'Play', Icon: Zap, blurb: 'Letters slide in from the right. Type each one as it reaches the box.' },
 ];
 const HANDS = [
-  { id: 'right', label: 'Right hand', blurb: 'You play the tune, the amber notes. The blue notes play themselves.' },
-  { id: 'left', label: 'Left hand', blurb: 'You play the backing, the blue notes. The tune plays itself.' },
-  { id: 'both', label: 'Both', blurb: 'You play everything: amber with your right hand, blue with your left.' },
+  { id: 'right', label: 'Right hand', blurb: 'Your right hand types the tune, the amber words. The backing plays itself.' },
+  { id: 'left', label: 'Left hand', blurb: 'Your left hand types the backing, the blue words. The tune plays itself.' },
+  { id: 'both', label: 'Both', blurb: 'Your right hand types the amber words and your left hand the blue ones, together.' },
 ];
+const HAND_NAME = { R: 'Right hand', L: 'Left hand' };
+const letterOfCode = (code) => (/^Key[A-Z]$/.test(code) ? code.slice(3) : null);
+// The letter a key press types. Goes by what the key produces, so other
+// layouts (Dvorak, AZERTY) work; falls back to the key's position when the
+// layout has no Latin letters.
+const letterOfEvent = (ev) => {
+  const k = ev.key && ev.key.length === 1 ? ev.key.toUpperCase() : '';
+  return k >= 'A' && k <= 'Z' ? k : letterOfCode(ev.code);
+};
 
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const slug = (s) => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'recording';
@@ -68,14 +82,17 @@ function Stars({ n, size = 12 }) {
 
 // The laptop keyboard, drawn to scale. Pressed / next-key states are set
 // straight on the DOM by the frame loop, so key presses never re-render React.
-const LaptopKeyboard = React.memo(function LaptopKeyboard({ rootRef, onDown, onUp }) {
+// For a song (`typed`) the live keys are the letters, tinted by the hand
+// that types them; otherwise they are the piano layout used for free play.
+const LaptopKeyboard = React.memo(function LaptopKeyboard({ rootRef, onDown, onUp, typed }) {
   return (
     <div className="kp-kbd" ref={rootRef} aria-hidden="true">
       {LAYOUT.map((row, i) => (
         <div className="kp-row" key={i} style={{ paddingLeft: `calc(var(--u) * ${row.offset})` }}>
           {row.keys.map(([code, label, width]) => {
-            const k = CODE_TO_KEY[code];
-            const cls = k ? (k.black ? 'is-black' : 'is-white') : 'is-off';
+            const letter = letterOfCode(code);
+            const k = typed ? letter : CODE_TO_KEY[code];
+            const cls = !k ? 'is-off' : typed ? (handOfLetter(letter) === 'L' ? 'is-lh' : 'is-rh') : k.black ? 'is-black' : 'is-white';
             return (
               <button
                 type="button"
@@ -84,7 +101,7 @@ const LaptopKeyboard = React.memo(function LaptopKeyboard({ rootRef, onDown, onU
                 data-code={code}
                 className={`kp-key ${cls}`}
                 style={width ? { width: `calc(var(--u) * ${width} - var(--gap))` } : undefined}
-                onPointerDown={k ? (e) => { e.preventDefault(); onDown(k.midi, `ptr:${code}`, code); } : undefined}
+                onPointerDown={k ? (e) => { e.preventDefault(); onDown(code, `ptr:${code}`); } : undefined}
                 onPointerUp={k ? () => onUp(`ptr:${code}`) : undefined}
                 onPointerLeave={k ? () => onUp(`ptr:${code}`) : undefined}
                 onPointerCancel={k ? () => onUp(`ptr:${code}`) : undefined}
@@ -117,7 +134,9 @@ export default function PianoApp() {
 
   const isFree = view === 'free';
   const take = useMemo(() => (view.startsWith('take:') ? takes.find((t) => `take:${t.id}` === view) || null : null), [view, takes]);
-  const song = useMemo(() => (take ? takeToSong(take) : SONG_BY_ID[view] || null), [take, view]);
+  // A song is always played by typing its words; a recording is just replayed.
+  const song = useMemo(() => (take ? takeToSong(take) : SONG_BY_ID[view] ? typedSong(SONG_BY_ID[view]) : null), [take, view]);
+  const typed = !!song?.typed;
   const runMode = take ? 'listen' : mode;
   // A recording that no longer exists (deleted, or storage cleared) falls back to free play.
   useEffect(() => { if (view.startsWith('take:') && !take) setView('free'); }, [view, take]);
@@ -130,7 +149,7 @@ export default function PianoApp() {
   const hubRef = useRef(null);
   const engineRef = useRef(null);
   const live = useRef({}); // latest props/handlers for callbacks that outlive a render
-  const down = useRef(new Map()); // source id -> { midi, voice, code }
+  const down = useRef(new Map()); // source id -> { code, midi?, voice? }
   const pressed = useRef(new Map()); // midi -> colour of the held key: 'R' | 'L' | 'wrong'
   const fx = useRef([]);
   const trails = useRef([]);
@@ -148,7 +167,7 @@ export default function PianoApp() {
     engineRef.current = new Engine({
       now: () => hubRef.current.now(),
       out: hubRef.current,
-      onJudge: (n, q) => { if (q !== 'hit') fx.current.push({ midi: n.midi, kind: q, born: hubRef.current.now() }); },
+      onJudge: (n, q) => { if (q !== 'hit') fx.current.push({ midi: n.midi, role: n.role, kind: q, born: hubRef.current.now() }); },
       onDone: (stats) => live.current.onDone?.(stats),
     });
     // Local development only: lets a test script watch the game clock.
@@ -251,29 +270,55 @@ export default function PianoApp() {
   // ── keys ───────────────────────────────────────────────────────────────
   const keyEl = (code) => kbdRef.current?.querySelector(`[data-code="${code}"]`);
 
-  const pressKey = useCallback((midi, src, code) => {
+  const pressKey = useCallback((code, src) => {
     if (down.current.has(src)) return;
     const hub = hubRef.current;
     hub.ensure();
     const e = engineRef.current;
-    const res = e.keyDown(midi);
-    let voice = null;
-    if (res.kind === 'hit') {
-      // A matched note rings for as long as the score says, however briefly
-      // the key is tapped — nobody has to hold keys down on a laptop.
-      hub.play(midi, hub.now(), Math.max(res.note.d / e.bps, 0.24), 0.95, 'u');
-    } else {
-      voice = hub.noteOn(midi, 0.9);
-      if (res.kind === 'wrong') fx.current.push({ midi, kind: 'wrong', born: hub.now() });
+    const el = keyEl(code);
+    const light = (tint) => {
+      if (!el) return;
+      el.classList.remove('d-rh', 'd-lh', 'd-no');
+      el.classList.add('is-down');
+      if (tint) el.classList.add(tint === 'wrong' ? 'd-no' : tint === 'L' ? 'd-lh' : 'd-rh');
+    };
+
+    if (e.song?.typed) {
+      // A song: the key is a letter, not a pitch. The right letter plays the
+      // song's next note (and the rest of its chord); any other is silent.
+      const ch = letterOfCode(code);
+      if (!ch) return;
+      const res = e.keyDown(ch);
+      if (res.kind === 'hit') {
+        const n = res.note;
+        const t = hub.now();
+        // Notes ring for as long as the score says, however briefly the key
+        // is tapped — nobody has to hold keys down on a laptop.
+        const vel = n.role === 'L' ? 0.8 : 0.95;
+        hub.play(n.midi, t, Math.max(n.d / e.bps, 0.24), vel, 'u');
+        if (n.also) for (const x of n.also) hub.play(x.midi, t, Math.max(x.d / e.bps, 0.24), vel, 'u');
+        light(n.role);
+      } else if (res.kind === 'wrong' || res.kind === 'stray') {
+        if (res.kind === 'wrong') fx.current.push({ kind: 'wrong', ch, role: handOfLetter(ch), born: hub.now() });
+        light('wrong');
+      } else {
+        light(null);
+      }
+      down.current.set(src, { code });
+      return;
     }
-    // Colour follows the hand the note belongs to; outside a song it is
-    // simply which half of the piano the key sits in.
-    const tint = res.kind === 'wrong' ? 'wrong' : res.kind === 'hit' ? res.note.role : midi >= SPLIT ? 'R' : 'L';
-    down.current.set(src, { midi, voice, code });
+
+    // Free play: every key is its own fixed note.
+    const k = CODE_TO_KEY[code];
+    if (!k) return;
+    const { midi } = k;
+    const res = e.keyDown(midi);
+    const voice = hub.noteOn(midi, 0.9);
+    const tint = midi >= SPLIT ? 'R' : 'L';
+    down.current.set(src, { code, midi, voice });
     pressed.current.set(midi, tint);
     if (res.kind === 'free') trails.current.push({ midi, t0: hub.now(), t1: null, src });
-    const el = keyEl(code);
-    if (el) { el.classList.remove('d-rh', 'd-lh', 'd-no'); el.classList.add('is-down', tint === 'wrong' ? 'd-no' : tint === 'L' ? 'd-lh' : 'd-rh'); }
+    light(tint);
   }, []);
 
   const releaseKey = useCallback((src) => {
@@ -281,12 +326,14 @@ export default function PianoApp() {
     if (!d) return;
     down.current.delete(src);
     const hub = hubRef.current;
-    hub.noteOff(d.voice);
-    let stillHeld = false;
-    for (const o of down.current.values()) if (o.midi === d.midi) stillHeld = true;
-    if (!stillHeld) pressed.current.delete(d.midi);
-    for (const t of trails.current) if (t.src === src && t.t1 === null) t.t1 = hub.now();
-    keyEl(d.code)?.classList.remove('is-down');
+    if (d.voice) hub.noteOff(d.voice);
+    if (d.midi !== undefined) {
+      let stillHeld = false;
+      for (const o of down.current.values()) if (o.midi === d.midi) stillHeld = true;
+      if (!stillHeld) pressed.current.delete(d.midi);
+      for (const t of trails.current) if (t.src === src && t.t1 === null) t.t1 = hub.now();
+    }
+    keyEl(d.code)?.classList.remove('is-down', 'd-rh', 'd-lh', 'd-no');
   }, []);
 
   useEffect(() => {
@@ -302,20 +349,29 @@ export default function PianoApp() {
         return;
       }
       if (ev.code === 'Escape') { live.current.stopRun(); return; }
+      const inSong = !!engineRef.current.song?.typed;
       if (ev.code === 'Space') {
         if (onControl) return;
         ev.preventDefault();
-        if (!ev.repeat) { hubRef.current.ensure(); hubRef.current.setSustain(true); }
+        // In a song the space bar does nothing, so a typist's habitual tap
+        // between words is harmless. In free play it is the sustain pedal.
+        if (!inSong && !ev.repeat) { hubRef.current.ensure(); hubRef.current.setSustain(true); }
         return;
       }
-      const k = CODE_TO_KEY[ev.code];
-      if (!k) return;
+      if (inSong) {
+        const ch = letterOfEvent(ev);
+        if (!ch) return;
+        ev.preventDefault();
+        if (!ev.repeat) pressKey(`Key${ch}`, `key:${ev.code}`);
+        return;
+      }
+      if (!CODE_TO_KEY[ev.code]) return;
       ev.preventDefault(); // stops "/" and "'" opening the browser's quick find
-      if (!ev.repeat) pressKey(k.midi, `key:${ev.code}`, ev.code);
+      if (!ev.repeat) pressKey(ev.code, `key:${ev.code}`);
     };
     const onKeyUp = (ev) => {
       if (ev.code === 'Space') { hubRef.current.setSustain(false); return; }
-      if (CODE_TO_KEY[ev.code]) releaseKey(`key:${ev.code}`);
+      releaseKey(`key:${ev.code}`);
     };
     const onHide = () => {
       releaseAll();
@@ -363,11 +419,15 @@ export default function PianoApp() {
       e.tick();
       const now = hub.now();
 
+      // Keys are named by letter ('KeyJ') in a song and by pitch otherwise.
+      const inSong = !!e.song?.typed;
       const hints = new Map();
-      for (const n of e.hints()) hints.set(n.midi, n.role);
-      const active = drawStage(g, {
-        w: size.w, h: size.h, engine: e, now, pressed: pressed.current, hints, fx: fx.current, trails: trails.current,
-      });
+      for (const n of e.hints()) hints.set(inSong ? `Key${n.ch}` : n.midi, n.role);
+      const active = inSong
+        ? drawWordStage(g, { w: size.w, h: size.h, engine: e, now, fx: fx.current })
+        : drawStage(g, {
+          w: size.w, h: size.h, engine: e, now, pressed: pressed.current, hints, fx: fx.current, trails: trails.current,
+        });
       if (fx.current.some((f) => f.gone)) fx.current = fx.current.filter((f) => !f.gone);
       if (trails.current.some((t) => t.gone)) trails.current = trails.current.filter((t) => !t.gone);
 
@@ -376,15 +436,15 @@ export default function PianoApp() {
       if (marks !== lastMarks && kbdRef.current) {
         lastMarks = marks;
         for (const el of kbdRef.current.querySelectorAll('.is-next, .is-auto')) el.classList.remove('is-next', 'is-auto', 'm-rh', 'm-lh');
-        const mark = (midi, role, cls) => {
-          const k = MIDI_TO_KEY[midi];
-          const el = k && kbdRef.current.querySelector(`[data-code="${k.code}"]`);
+        const mark = (id, role, cls) => {
+          const code = typeof id === 'string' ? id : MIDI_TO_KEY[id]?.code;
+          const el = code && kbdRef.current.querySelector(`[data-code="${code}"]`);
           if (!el) return;
           el.classList.remove('m-rh', 'm-lh');
           el.classList.add(cls, role === 'L' ? 'm-lh' : 'm-rh');
         };
-        for (const [midi, role] of active) mark(midi, role, 'is-auto');
-        for (const [midi, role] of hints) mark(midi, role, 'is-next');
+        for (const [id, role] of active) mark(id, role, 'is-auto');
+        for (const [id, role] of hints) mark(id, role, 'is-next');
       }
 
       if (progRef.current) progRef.current.style.transform = `scaleX(${e.progress()})`;
@@ -395,7 +455,7 @@ export default function PianoApp() {
           const done = s.hit + s.miss;
           hudRef.current.textContent = e.mode === 'play'
             ? `${done ? Math.round(accuracy({ ...s, total: done }) * 100) : 100}%  ·  combo ${s.combo}`
-            : e.mode === 'learn' ? `${s.hit} of ${s.total} notes` : '';
+            : e.mode === 'learn' ? `${s.hit} of ${s.total} letters` : '';
         }
         if (recRef.current) recRef.current.textContent = fmtTime(hub.recordingElapsed());
       }
@@ -447,13 +507,14 @@ export default function PianoApp() {
   const modeInfo = MODES.find((m) => m.id === runMode);
   const handInfo = HANDS.find((h) => h.id === hands);
   const active = status === 'running' || status === 'paused';
+  const shownHands = mode === 'listen' || hands === 'both' ? ['R', 'L'] : [hands === 'left' ? 'L' : 'R'];
 
   return (
     <div className="kp-root" onMouseUp={dropFocus}>
       <aside className="kp-side">
         <div className="kp-brand">
           <span className="kp-logo"><Piano size={18} /></span>
-          <span><b>Keys</b><small>Piano on your laptop keyboard</small></span>
+          <span><b>Keys</b><small>Type the words, play the piano</small></span>
         </div>
 
         <div className="kp-side-scroll">
@@ -497,6 +558,7 @@ export default function PianoApp() {
         <p className="kp-credits">
           Music is public domain. Notes converted from editions at the{' '}
           <a href="https://www.mutopiaproject.org/" target="_blank" rel="noreferrer noopener">Mutopia Project</a>.
+          The words are made up for this page.
         </p>
       </aside>
 
@@ -504,7 +566,7 @@ export default function PianoApp() {
         <header className="kp-top">
           <div className="kp-title">
             <b>{take ? take.name : song ? song.title : 'Free play'}</b>
-            <small>{take ? 'Your recording' : song ? `${song.composer} · ${song.year} · ${LEVELS[song.level - 1]}` : 'Every key is live'}</small>
+            <small>{take ? 'Your recording' : song ? `${song.composer} · ${song.year} · ${LEVELS[song.level - 1]}` : 'Left half low, right half high'}</small>
           </div>
 
           <div className="kp-controls">
@@ -572,13 +634,21 @@ export default function PianoApp() {
               {take ? (
                 <>
                   <h2>{take.name}</h2>
-                  <p>Your recording, {fmtTime(take.dur)} long. Watch it fall back down the keys.</p>
+                  <p>Your recording, {fmtTime(take.dur)} long. Watch it fall back down onto the piano.</p>
                 </>
               ) : (
                 <>
                   <div className="kp-card-eyebrow"><LevelDots n={song.level} />{LEVELS[song.level - 1]} · {fmtTime((song.beats * 60) / (song.bpm * tempo))}</div>
                   <h2>{song.title}</h2>
                   <p>{song.about}</p>
+                  <div className="kp-words">
+                    {shownHands.map((r) => (
+                      <p key={r} className={r === 'L' ? 'lh' : 'rh'}>
+                        <b>{HAND_NAME[r]} types</b>
+                        {lyricRows(song.parts[r]).join(' / ')}
+                      </p>
+                    ))}
+                  </div>
                   <p className="kp-tip"><Music2 size={13} />{song.tip}</p>
                   <div className="kp-how">
                     <b>{modeInfo.label}</b> {modeInfo.blurb}
@@ -603,12 +673,12 @@ export default function PianoApp() {
               {result.listen ? (
                 <>
                   <h2>{take ? 'That was you.' : 'That’s the tune.'}</h2>
-                  {!take && <p>Now try it yourself. Learn mode waits for you at every note.</p>}
+                  {!take && <p>Now try it yourself. Learn mode waits for you at every letter.</p>}
                 </>
               ) : mode === 'learn' ? (
                 <>
                   <h2>{result.wrong === 0 ? 'Clean run.' : 'You got through it.'}</h2>
-                  <p>{result.hit} notes, {result.wrong} wrong {result.wrong === 1 ? 'key' : 'keys'} along the way.</p>
+                  <p>{result.hit} notes, {result.wrong} wrong {result.wrong === 1 ? 'letter' : 'letters'} along the way.</p>
                 </>
               ) : (
                 <>
@@ -629,20 +699,29 @@ export default function PianoApp() {
             </div>
           )}
 
-          {isFree && <div className="kp-note">Every key is live. Hold <kbd>Space</kbd> to let notes ring. Press Record to keep a take.</div>}
+          {isFree && <div className="kp-note">Every key is a note: low on the left, high on the right. Hold <kbd>Space</kbd> to let notes ring.</div>}
           {toast && <div className="kp-toast" role="status">{toast}</div>}
         </div>
 
         <div className="kp-deck">
-          <LaptopKeyboard rootRef={kbdRef} onDown={pressKey} onUp={releaseKey} />
-          <div className="kp-legend">
-            <p><i className="sw rh" />Amber notes: right hand</p>
-            <p><i className="sw lh" />Blue notes: left hand</p>
-            <p><i className="sw wk" />Light key: a white note</p>
-            <p><i className="sw bk" />Dark key: the black note in between</p>
-            <p>Bottom two rows are low notes, top two are high</p>
-            <p className="kp-keys"><kbd>Enter</kbd>start / pause<kbd>Esc</kbd>stop<kbd>Space</kbd>hold notes</p>
-          </div>
+          <LaptopKeyboard rootRef={kbdRef} onDown={pressKey} onUp={releaseKey} typed={typed} />
+          {typed ? (
+            <div className="kp-legend">
+              <p><i className="sw rh" />Amber: the tune, typed by your right hand</p>
+              <p><i className="sw lh" />Blue: the backing, typed by your left hand</p>
+              <p>Each letter plays the song&rsquo;s next note</p>
+              <p>No need to press space between words</p>
+              <p className="kp-keys"><kbd>Enter</kbd>start / pause<kbd>Esc</kbd>stop</p>
+            </div>
+          ) : (
+            <div className="kp-legend">
+              <p><i className="sw lh" />Left half of the keyboard: low notes</p>
+              <p><i className="sw rh" />Right half: high notes</p>
+              <p><i className="sw wk" />Light key: a white note</p>
+              <p><i className="sw bk" />Dark key: the black note in between</p>
+              <p className="kp-keys"><kbd>Space</kbd>hold notes</p>
+            </div>
+          )}
         </div>
       </main>
     </div>

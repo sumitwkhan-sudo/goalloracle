@@ -146,8 +146,8 @@
 }
 .kp-hud:empty { display: none; }
 .kp-card {
-  position: absolute; left: 50%; top: calc((100% - 108px) / 2); transform: translate(-50%, -50%);
-  width: min(500px, calc(100% - 32px)); max-height: calc(100% - 132px); overflow: auto;
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(520px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow: auto;
   display: grid; gap: 10px; justify-items: start;
   padding: 22px 24px; border-radius: 18px;
   background: rgba(18, 21, 28, 0.96); border: 1px solid rgba(255, 255, 255, 0.1);
@@ -159,6 +159,15 @@
 .kp-card-eyebrow { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; color: var(--rh); }
 .kp-card .kp-tip { display: flex; align-items: flex-start; gap: 8px; color: var(--text); font-weight: 600; }
 .kp-card .kp-tip svg { flex: none; margin-top: 4px; color: var(--rh); }
+.kp-words {
+  width: 100%; display: grid; gap: 8px; max-height: 176px; overflow-y: auto; padding: 10px 12px;
+  border-radius: 10px; background: rgba(255, 255, 255, 0.045); scrollbar-width: thin; scrollbar-color: #2a2f3b transparent;
+  user-select: text; -webkit-user-select: text;
+}
+.kp-card .kp-words p { color: var(--text); font-size: 14px; font-weight: 600; line-height: 1.5; }
+.kp-words b { display: block; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.kp-words .rh b { color: var(--rh); }
+.kp-words .lh b { color: var(--lh); }
 .kp-how { width: 100%; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.045); color: var(--dim); font-size: 13px; line-height: 1.5; }
 .kp-how b { color: var(--text); font-weight: 800; }
 .kp-card .kp-fine { color: var(--faint); font-size: 12px; line-height: 1.45; }
@@ -192,12 +201,15 @@
 .kp-root .kp-key.is-off { color: rgba(255, 255, 255, 0.17); border: 1px solid rgba(255, 255, 255, 0.06); cursor: default; }
 .kp-root .kp-key.is-white { background: #e9e5db; color: #1d2026; }
 .kp-root .kp-key.is-black { background: #262a35; color: #e6e9f0; border: 1px solid rgba(255, 255, 255, 0.13); }
+/* In a song the live keys are the letters, edged in the colour of the hand
+   that types them: blue for the left half, amber for the right. */
+.kp-root .kp-key.is-lh { background: #dde6f3; color: #10203a; box-shadow: inset 0 -3px 0 rgba(var(--lh-rgb), 0.75); }
+.kp-root .kp-key.is-rh { background: #f4e8d2; color: #33230a; box-shadow: inset 0 -3px 0 rgba(var(--rh-rgb), 0.85); }
 /* Colour says which hand a note belongs to (m-* = the song, d-* = a key
-   being held), never which row the key is on: the left hand's part often
-   climbs onto the top rows. */
+   being held). */
 .kp-key.is-white { box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.2); }
-.kp-root .kp-key.is-auto.m-rh { background: #ffe2a6; color: #3a2103; }
-.kp-root .kp-key.is-auto.m-lh { background: #c2e1ff; color: #05203d; }
+.kp-root .kp-key.is-auto.m-rh { background: var(--rh); color: #2c1a02; box-shadow: 0 0 14px rgba(var(--rh-rgb), 0.75); }
+.kp-root .kp-key.is-auto.m-lh { background: var(--lh); color: #04203f; box-shadow: 0 0 14px rgba(var(--lh-rgb), 0.75); }
 .kp-root .kp-key.is-next.m-rh { background: #ffe2a6; color: #3a2103; animation: kp-next-rh 0.6s ease-in-out infinite alternate; }
 .kp-root .kp-key.is-next.m-lh { background: #c2e1ff; color: #05203d; animation: kp-next-lh 0.6s ease-in-out infinite alternate; }
 .kp-root .kp-key.is-down { transform: translateY(2px); }
@@ -224,12 +236,22 @@
   .kp-root { grid-template-columns: 228px minmax(0, 1fr); --u: 36px; }
   .kp-legend { display: none; }
 }
-@media (max-height: 760px) {
-  /* Short windows: let the card use the whole stage so Start is never cut off. */
-  .kp-card { top: 50%; max-height: calc(100% - 20px); padding: 18px 22px; gap: 8px; }
+@media (max-height: 820px) {
+  /* Short windows: trim the card so Start is never cut off. */
+  .kp-card { width: min(600px, calc(100% - 32px)); max-height: calc(100% - 16px); padding: 16px 22px; gap: 8px; }
+  .kp-card-sm { width: min(400px, calc(100% - 32px)); }
   .kp-card h2 { font-size: 22px; }
+  .kp-card .kp-fine { display: none; }
+  .kp-words { max-height: 150px; }
+  .kp-how { font-size: 12px; padding: 8px 12px; }
 }
-@media (max-height: 720px) { .kp-root { --u: 34px; } .kp-deck { padding: 8px 16px 10px; } }
+@media (max-height: 720px) {
+  .kp-root { --u: 34px; }
+  .kp-deck { padding: 8px 16px 10px; }
+  .kp-card .kp-how { display: none; }
+  /* the two hands' words side by side, so both stay in view */
+  .kp-words { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 16px; max-height: 121px; }
+}
 @media (max-height: 600px) { .kp-deck { display: none; } }
 @media (max-width: 860px) {
   .kp-root { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); --u: min(34px, calc((100vw - 20px) / 15)); --gap: 3px; }

@@ -8,11 +8,16 @@
 //
 // `hands` decides which notes are yours: the right hand (melody), the left
 // hand, or both. Whatever is not yours is played for you.
+//
+// A key press is matched against the notes you owe. For a typed song (see
+// words.js) the key is a letter and each note carries the letter that plays
+// it; otherwise the key is the pitch itself.
 
 export const PENDING = 0;
 export const HIT = 1;
 export const MISS = 2;
 export const AUTO = 3;
+export const SKIPPED = 4; // jumped over without sounding (learn mode, typed ahead)
 
 // How close a key press must be to the note, in seconds either side.
 export const WINDOWS = { perfect: 0.065, good: 0.13, ok: 0.21 };
@@ -183,6 +188,8 @@ export class Engine {
       const when = Math.max(now, this.anchorTime + (n.t - this.anchorBeat) / bps);
       n.st = AUTO;
       this.out.play(n.midi, when, n.d / bps, velocityFor(n, this.mode), n.role);
+      // the rest of a chord that shares this note's letter
+      if (n.also) for (const x of n.also) this.out.play(x.midi, when, x.d / bps, velocityFor(x, this.mode), x.role);
     }
 
     // Count-in clicks before the first note (and all the way through if the
@@ -219,12 +226,27 @@ export class Engine {
     }
   }
 
+  // Typed songs in learn mode follow the typist: the right letter, typed
+  // ahead of time, pulls the song forward to its note. Whatever the song
+  // would have played by itself in between is dropped rather than bunched up.
+  skipTo(beat) {
+    const a = this.autoNotes;
+    while (this.aPtr < a.length && a[this.aPtr].t < beat - 1e-9) a[this.aPtr++].st = SKIPPED;
+    const pulse = this.song.pulse || 1;
+    while (this.nextClick < beat - 1e-9) this.nextClick += pulse;
+    this.anchorBeat = beat;
+    this.anchorTime = this.now();
+    this.beat = beat;
+  }
+
   // A key went down. Says whether it matched a note of the song.
-  keyDown(midi) {
+  keyDown(key) {
     if (this.status !== 'running' || this.mode === 'listen' || !this.userNotes.length) return { kind: 'free' };
     const bps = this.bps;
     const b = this.currentBeat();
     const s = this.stats;
+    const typed = !!this.song.typed;
+    const wants = (n) => (typed ? n.ch : n.midi) === key;
 
     if (this.mode === 'play') {
       let best = null;
@@ -234,7 +256,7 @@ export class Engine {
         const n = u[i];
         const dt = (n.t - b) / bps;
         if (dt > WINDOWS.ok) break;
-        if (n.st !== PENDING || n.midi !== midi) continue;
+        if (n.st !== PENDING || !wants(n)) continue;
         const abs = Math.abs(dt);
         if (abs <= WINDOWS.ok && abs < bestAbs) { best = n; bestAbs = abs; }
       }
@@ -253,11 +275,13 @@ export class Engine {
     // learn
     const g = this.pendingTime();
     if (g === null) return { kind: 'free' };
-    if ((g - b) / bps > EARLY) return { kind: 'stray' };
+    const early = (g - b) / bps > EARLY;
+    if (early && !typed) return { kind: 'stray' };
     const u = this.userNotes;
     for (let i = this.uPtr; i < u.length && u[i].t <= g + 1e-9; i++) {
       const n = u[i];
-      if (n.st !== PENDING || n.midi !== midi) continue;
+      if (n.st !== PENDING || !wants(n)) continue;
+      if (early) this.skipTo(g);
       n.st = HIT;
       n.q = 'hit';
       s.hit += 1;

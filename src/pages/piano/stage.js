@@ -1,6 +1,8 @@
-// Draws the stage: bars falling down lanes onto a piano strip whose keys
-// are labelled with the laptop key that plays them. Pure canvas drawing —
-// it reads the engine's state each frame and keeps none of its own.
+// Draws the piano stage, used for free play and for replaying a recording:
+// bars falling down lanes onto a piano strip whose keys are labelled with
+// the laptop key that plays them. (Songs are drawn by wordstage.js.) Pure
+// canvas drawing — it reads the engine's state each frame and keeps none of
+// its own.
 
 import { LOW, HIGH, SPLIT, MIDI_TO_KEY, pianoGeometry } from './keymap';
 import { PENDING, HIT, MISS } from './engine';
@@ -8,15 +10,16 @@ import { PENDING, HIT, MISS } from './engine';
 export const STRIP_H = 108;
 export const LOOK_SECONDS = 2.6; // how much music is visible above the line at full speed
 
-const FONT = '"Manrope Variable", system-ui, -apple-system, "Segoe UI", sans-serif';
-const HAND = {
+export const FONT = '"Manrope Variable", system-ui, -apple-system, "Segoe UI", sans-serif';
+export const HAND = {
   R: { top: '#ffdc86', bot: '#f5a136', ink: '#3a2103', rgb: '255,190,84' },
   L: { top: '#9fd3ff', bot: '#4a93f0', ink: '#05203d', rgb: '104,176,255' },
 };
 const LOW_GLYPH = new Set([',', '.']);
+const HIGH_GLYPH = new Set(["'"]);
 const handOf = (midi) => (midi >= SPLIT ? 'R' : 'L');
 
-function rr(g, x, y, w, h, r) {
+export function rr(g, x, y, w, h, r) {
   const rad = Math.max(0, Math.min(r, w / 2, h / 2));
   g.beginPath();
   if (g.roundRect) g.roundRect(x, y, w, h, rad);
@@ -31,15 +34,19 @@ function rr(g, x, y, w, h, r) {
 }
 
 function label(g, text, cx, cy, size, color) {
-  const s = LOW_GLYPH.has(text) ? size * 1.5 : size;
+  // Tiny punctuation is drawn larger. Commas and stops are nudged up to the
+  // middle of the key; the apostrophe is drawn curly (a straight one this
+  // small reads as a dot) and left riding high, as it does in print.
+  const high = HIGH_GLYPH.has(text);
+  const s = LOW_GLYPH.has(text) ? size * 1.5 : high ? size * 1.9 : size;
   g.font = `800 ${s}px ${FONT}`;
   g.fillStyle = color;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(text, cx, LOW_GLYPH.has(text) ? cy - s * 0.3 : cy + size * 0.04);
+  g.fillText(high ? '\u2019' : text, cx, LOW_GLYPH.has(text) ? cy - s * 0.3 : high ? cy + s * 0.08 : cy + size * 0.04);
 }
 
-function vgrad(g, y0, y1, a, b) {
+export function vgrad(g, y0, y1, a, b) {
   const gr = g.createLinearGradient(0, y0, 0, y1);
   gr.addColorStop(0, a);
   gr.addColorStop(1, b);
@@ -195,9 +202,9 @@ export function drawStage(g, view) {
   g.textBaseline = 'top';
   g.fillStyle = 'rgba(200,208,224,0.5)';
   g.textAlign = 'left';
-  g.fillText('LOW NOTES  \u00b7  BOTTOM TWO ROWS', geo.pad + 2, 12);
+  g.fillText('LOW NOTES  \u00b7  LEFT HAND', geo.pad + 2, 12);
   g.textAlign = 'right';
-  g.fillText('HIGH NOTES  \u00b7  TOP TWO ROWS', w - geo.pad - 2, 12);
+  g.fillText('HIGH NOTES  \u00b7  RIGHT HAND', w - geo.pad - 2, 12);
 
   // ── the line ───────────────────────────────────────────────────────────
   const waiting = e.waiting && e.status === 'running';

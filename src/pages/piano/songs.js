@@ -5,6 +5,11 @@
 //   L  left hand  (bass / accompaniment)
 //   F  fill       (extra harmony the app always plays for you; never shown)
 //
+// and comes with `lyrics`: the words each hand types to play its voice, one
+// letter per note struck (see words.js). The words are made up for this
+// page. They follow the music's phrasing, repeat where the music repeats,
+// and use only that hand's own letters.
+//
 // The notes were converted from public-domain editions published by the
 // Mutopia Project (mutopiaproject.org), then adapted to the three octaves
 // a laptop keyboard can reach (G2-A5): bass notes below G2 are moved up an
@@ -25,7 +30,19 @@ const ode = {
   bpm: 100,
   barBeats: 4,
   about: 'The big tune from Beethoven\u2019s Ninth. Nearly every note sits right next to the one before it.',
-  tip: 'Right hand stays on I O P [ ]. Left hand stays on Z X C V.',
+  tip: 'One bar, one little phrase: the first bar is "oh my". Type it like a sentence and skip the spaces.',
+  lyrics: {
+    right: `
+      oh my oh my only joy
+      oh my oh my only you
+      i hum i jump i join you
+      oh my oh my only you`,
+    left: `
+      dear dear
+      dear dear
+      dear sweet
+      dear dear`,
+  },
   source: { label: 'Mutopia Project \u2014 hymn setting, public domain', url: 'https://www.mutopiaproject.org/ftp/BeethovenLv/ode/' },
   arranged: 'Melody as in the hymn setting, moved to C major. The left hand is reduced to one bass note every two beats.',
   voices: [
@@ -57,7 +74,23 @@ const gymnopedie = {
   bpm: 66,
   barBeats: 3,
   about: 'Slow, spacious and a little sad. The melody is only a handful of notes, with lots of room between them.',
-  tip: 'Nothing here is fast. Let each note ring before the next one.',
+  tip: 'Nothing here is fast: about one letter a second. Let each note ring before the next one.',
+  lyrics: {
+    right: `
+      oh moon moon
+      oh moon my moon
+      oh you my joy
+      oh moon my joy
+      oh moon my only you`,
+    left: `
+      wave wave wave wave
+      wave wave wave wave
+      vast waters
+      west breeze
+      secret star
+      seas at rest
+      waves`,
+  },
   source: { label: 'Mutopia Project \u2014 from the Dover edition, public domain', url: 'https://www.mutopiaproject.org/ftp/SatieE/gymnopedie_1/' },
   arranged: 'One pass through the piece with its final ending. The left hand plays the bass note and two notes of each chord; the app adds the rest of the chord and the low octave.',
   voices: [
@@ -107,6 +140,10 @@ const preludeR = PRELUDE_BARS.map((b) => {
   const half = `r:.5 ${x} ${y} ${z} ${x} ${y} ${z}`;
   return `${half} ${half} |`;
 }).join(' ');
+// One word per bar. The right hand types its word four times; the left hand
+// types its word once, in two halves, a half before each pair.
+const PRELUDE_RIGHT = 'hip hop pop mop lip yip nip pip pin inn ink imp oil ill nil ion you him mom'.split(' ');
+const PRELUDE_LEFT = 'fast vast cast east save gave wave cave bear wear gear fear gate date rate fate rest west best'.split(' ');
 const prelude = {
   id: 'prelude-in-c',
   title: 'Prelude in C',
@@ -115,8 +152,13 @@ const prelude = {
   level: 3,
   bpm: 60,
   barBeats: 4,
-  about: 'One rolling pattern, over and over, with the keys changing underneath. Never two keys at once.',
-  tip: 'Each bar is five keys played in the same order, twice. Learn the five and you have the bar.',
+  about: 'One rolling pattern, over and over, with the notes changing underneath. Never two keys at once.',
+  tip: 'Every bar is one short word. The right hand types its word four times; the left hand types its word in two halves.',
+  lyrics: {
+    right: [...PRELUDE_RIGHT.map((w) => `${w} ${w} ${w} ${w}`), 'joy'].join('\n'),
+    left: [PRELUDE_LEFT.slice(0, 4), PRELUDE_LEFT.slice(4, 8), PRELUDE_LEFT.slice(8, 12), PRELUDE_LEFT.slice(12, 16), [...PRELUDE_LEFT.slice(16), 'be']]
+      .map((row) => row.join(' ')).join('\n'),
+  },
   source: { label: 'Mutopia Project \u2014 BWV 846, public domain', url: 'https://www.mutopiaproject.org/ftp/BachJS/BWV846/wtk1-prelude1/' },
   arranged: 'The first 19 bars exactly as written, closing on a rolled C chord where the original carries on.',
   voices: [
@@ -144,7 +186,23 @@ const elise = {
   pickup: 0.5,
   pulse: 0.5,
   about: 'The one everybody knows. The hands take turns, so you are almost never pressing two keys at once.',
-  tip: 'The opening wobble is P and 0, back and forth. Everything else grows out of that.',
+  tip: 'The famous wobble is the word "only", and it always falls onto "you".',
+  lyrics: {
+    right: `
+      only you oh pink moon
+      o only you oh pink noon
+      only you oh pink moon
+      o only you oh pink noon
+      join lily lily lily
+      oh joy only only
+      only you oh pink moon
+      o only you oh pink noon`,
+    left: `
+      sea far sea sea far sea
+      sea far sea sea far sea
+      eve saw sea far
+      sea far sea sea far sea`,
+  },
   source: { label: 'Mutopia Project \u2014 from Breitkopf & H\u00e4rtel 1888, public domain', url: 'https://www.mutopiaproject.org/ftp/BeethovenLv/WoO59/fur_Elise_WoO59/' },
   arranged: 'The whole opening section, first part repeated as written. The lowest E in the left hand is out of reach, so that figure starts an octave up, and the single high E in the link passage is played an octave lower.',
   voices: [
@@ -165,9 +223,9 @@ const elise = {
 
 // ── 5. Canon in D ────────────────────────────────────────────────────────
 // Eight bass notes repeat for the whole piece while the tune above gets
-// busier each time round. Played in C so the right hand stays on the letter
-// row. The fill voice is the "second violin": it plays the line you played
-// one round earlier, which is what makes it a canon.
+// busier each time round. Played in C, which keeps it clear of black notes.
+// The fill voice is the "second violin": it plays the line you played one
+// round earlier, which is what makes it a canon.
 const CANON_BASS = 'C3 G2 A2 E3 | F3 C3 F3 G3 |';
 const CANON_ONE = 'E5 D5 C5 B4 | A4 G4 A4 B4 |';
 const CANON_TWO = 'C5 B4 A4 G4 | F4 E4 F4 D4 |';
@@ -180,7 +238,25 @@ const canon = {
   bpm: 50,
   barBeats: 4,
   about: 'Starts with one slow note at a time and builds, round by round, to the famous fast run.',
-  tip: 'The fast run is mostly neighbours rolling along the top row: T Y U I O P [ ].',
+  tip: 'It starts one slow letter at a time. The fast run is short everyday words, so let them roll off your fingers.',
+  lyrics: {
+    right: `
+      holy hymn
+      pink lily
+      i join you oh my only
+      hip hop pink lily
+      you pop upon hill
+      hip hop lily pool
+      you pop pink moon
+      holy union`,
+    left: `
+      we are wed
+      we are wed
+      we are wed
+      we are wed
+      we are wed
+      ever after`,
+  },
   source: { label: 'Pachelbel\u2019s original violin and bass lines, public domain', url: 'https://www.mutopiaproject.org/ftp/PachelbelJ/CanonInD/' },
   arranged: 'Six rounds of the bass: alone, two slow rounds, the eighth-note round (an octave higher than written), the famous run, and a quiet return. Moved down a step to C major, with the bass folded into reach.',
   voices: [

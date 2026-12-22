@@ -1,35 +1,43 @@
-// Laptop keyboard -> piano mapping.
+// Laptop keyboard -> piano mapping, used for free play.
 //
-// One pitch = one physical key, split at middle C like a real piano:
-//   bottom two rows  = left hand,  G2..B3
-//   top two rows     = right hand, C4..A5
-// White notes sit on the letter rows (Z.. and Q..). Black notes sit on the
-// row directly above, in the gap between the two letters they fall between,
-// exactly where a piano's black keys sit between its white ones. That gives
-// a continuous three-octave range with no duplicated notes.
+// The keyboard is split the way a typist's hands sit on it: whatever the
+// left hand reaches is the low half of the piano (G2..B3) and whatever the
+// right hand reaches is the high half (C4..A5). Inside each half the white
+// notes run left to right along the bottom letter row and carry on along
+// the top one, and each black note sits on the row above, in the gap
+// between the two letters it falls between, exactly where a piano's black
+// keys sit between its white ones. Letters with no black note above them
+// (A, F, H, L) are simply left out, as on a piano.
 //
 // Keys are matched by physical position (KeyboardEvent.code), so this works
 // the same on any language layout.
 
 const TABLE = [
-  // bottom rows — left hand
+  // left hand: Z X C V B, then Q W E R T
   ['KeyZ', 'Z', 43], ['KeyS', 'S', 44], ['KeyX', 'X', 45], ['KeyD', 'D', 46],
   ['KeyC', 'C', 47], ['KeyV', 'V', 48], ['KeyG', 'G', 49], ['KeyB', 'B', 50],
-  ['KeyH', 'H', 51], ['KeyN', 'N', 52], ['KeyM', 'M', 53], ['KeyK', 'K', 54],
-  ['Comma', ',', 55], ['KeyL', 'L', 56], ['Period', '.', 57], ['Semicolon', ';', 58],
-  ['Slash', '/', 59],
-  // top rows — right hand
-  ['KeyQ', 'Q', 60], ['Digit2', '2', 61], ['KeyW', 'W', 62], ['Digit3', '3', 63],
-  ['KeyE', 'E', 64], ['KeyR', 'R', 65], ['Digit5', '5', 66], ['KeyT', 'T', 67],
-  ['Digit6', '6', 68], ['KeyY', 'Y', 69], ['Digit7', '7', 70], ['KeyU', 'U', 71],
+  ['Digit1', '1', 51], ['KeyQ', 'Q', 52], ['KeyW', 'W', 53], ['Digit3', '3', 54],
+  ['KeyE', 'E', 55], ['Digit4', '4', 56], ['KeyR', 'R', 57], ['Digit5', '5', 58],
+  ['KeyT', 'T', 59],
+  // right hand: N M , . / then Y U I O P [ ] \
+  ['KeyN', 'N', 60], ['KeyJ', 'J', 61], ['KeyM', 'M', 62], ['KeyK', 'K', 63],
+  ['Comma', ',', 64], ['Period', '.', 65], ['Semicolon', ';', 66], ['Slash', '/', 67],
+  ['Quote', "'", 68], ['KeyY', 'Y', 69], ['Digit7', '7', 70], ['KeyU', 'U', 71],
   ['KeyI', 'I', 72], ['Digit9', '9', 73], ['KeyO', 'O', 74], ['Digit0', '0', 75],
   ['KeyP', 'P', 76], ['BracketLeft', '[', 77], ['Equal', '=', 78], ['BracketRight', ']', 79],
   ['Backslash', '\\', 81],
 ];
 
+// The letters each hand types, by ordinary touch-typing habit. Songs are
+// typed as words: the tune only ever uses the right hand's letters and the
+// backing only the left hand's, so each hand stays on its own side.
+export const LEFT_LETTERS = 'QWERTASDFGZXCVB';
+export const RIGHT_LETTERS = 'YUIOPHJKLNM';
+export const handOfLetter = (ch) => (LEFT_LETTERS.includes(ch) ? 'L' : RIGHT_LETTERS.includes(ch) ? 'R' : null);
+
 export const LOW = 43; // G2
 export const HIGH = 81; // A5
-export const SPLIT = 60; // middle C: first note of the top rows
+export const SPLIT = 60; // middle C: first note of the right hand
 
 const BLACK = new Set([1, 3, 6, 8, 10]);
 export const isBlack = (midi) => BLACK.has(((midi % 12) + 12) % 12);
@@ -38,7 +46,7 @@ const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export const noteName = (midi) => NAMES[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
 
 export const KEYS = TABLE.map(([code, label, midi]) => ({
-  code, label, midi, black: isBlack(midi), upper: midi >= SPLIT,
+  code, label, midi, black: isBlack(midi), hand: midi >= SPLIT ? 'R' : 'L',
 }));
 export const CODE_TO_KEY = Object.fromEntries(KEYS.map((k) => [k.code, k]));
 export const MIDI_TO_KEY = Object.fromEntries(KEYS.map((k) => [k.midi, k]));
