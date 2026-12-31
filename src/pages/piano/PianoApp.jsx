@@ -5,7 +5,7 @@
  * Hero style, and typing a letter as it arrives plays the next note. The
  * tune is spelled with right-hand letters and the backing with left-hand
  * letters, so each hand stays on its own half of the keyboard. Three modes
- * (Listen / Learn / Play), five public-domain pieces of rising difficulty,
+ * (Listen / Learn / Play), ten public-domain pieces from beginner to expert,
  * free play on a fixed piano layout, and recording with WAV export.
  *
  * Not part of GoalOracle proper. It has its own HTML entry
@@ -556,7 +556,7 @@ export default function PianoApp() {
         </div>
 
         <p className="kp-credits">
-          Music is public domain. Notes converted from editions at the{' '}
+          Music is public domain. Most notes converted from editions at the{' '}
           <a href="https://www.mutopiaproject.org/" target="_blank" rel="noreferrer noopener">Mutopia Project</a>.
           The words are made up for this page.
         </p>
@@ -640,7 +640,7 @@ export default function PianoApp() {
                 <>
                   <div className="kp-card-eyebrow"><LevelDots n={song.level} />{LEVELS[song.level - 1]} · {fmtTime((song.beats * 60) / (song.bpm * tempo))}</div>
                   <h2>{song.title}</h2>
-                  <p>{song.about}</p>
+                  <p className="kp-about">{song.about}</p>
                   <div className="kp-words">
                     {shownHands.map((r) => (
                       <p key={r} className={r === 'L' ? 'lh' : 'rh'}>

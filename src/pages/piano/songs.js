@@ -1,4 +1,5 @@
-// Five public-domain pieces, arranged for the laptop keyboard.
+// Public-domain pieces, arranged for the laptop keyboard. The first five
+// are here; five more, picked for fun, are in moresongs.js.
 //
 // Each piece is written as up to three voices:
 //   R  right hand (the melody)
@@ -17,6 +18,7 @@
 // an arrangement departs from the score, the song's `arranged` field says how.
 
 import { buildSong } from './notation';
+import { MORE_SONGS } from './moresongs';
 
 export const LEVELS = ['Beginner', 'Easy', 'Medium', 'Hard', 'Expert'];
 
@@ -279,5 +281,8 @@ const canon = {
   ],
 };
 
-export const SONGS = [ode, gymnopedie, prelude, elise, canon].map(buildSong);
+// Easiest first. Songs of the same level keep the order they are listed in.
+export const SONGS = [ode, gymnopedie, prelude, elise, canon, ...MORE_SONGS]
+  .map(buildSong)
+  .sort((a, b) => a.level - b.level);
 export const SONG_BY_ID = Object.fromEntries(SONGS.map((s) => [s.id, s]));

@@ -121,9 +121,10 @@ describe('notation', () => {
 });
 
 describe('songs', () => {
-  it('has five pieces in rising order of difficulty', () => {
-    expect(SONGS.map((s) => s.level)).toEqual([1, 2, 3, 4, 5]);
-    expect(new Set(SONGS.map((s) => s.id)).size).toBe(5);
+  it('has ten pieces, two at each level, easiest first', () => {
+    expect(SONGS.map((s) => s.level)).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+    expect(new Set(SONGS.map((s) => s.id)).size).toBe(10);
+    expect(new Set(SONGS.map((s) => s.title)).size).toBe(10);
   });
 
   it.each(SONGS.map((s) => [s.title, s]))('%s is playable on the keyboard', (_, s) => {
@@ -161,6 +162,29 @@ describe('songs', () => {
     expect(first('canon-in-d', 'L', 8)).toEqual([48, 43, 45, 52, 53, 48, 53, 55]);
     // Prelude bar 1, both hands in playing order: C E | G C E G C E
     expect(SONG_BY_ID['prelude-in-c'].notes.slice(0, 8).map((x) => x.midi)).toEqual([60, 64, 67, 72, 76, 67, 72, 76]);
+  });
+
+  it('opens the newer pieces on the right notes', () => {
+    const tune = (id, from, n) => SONG_BY_ID[id].notes.filter((x) => x.role === 'R').slice(from, from + n).map((x) => x.midi);
+    // "Dashing through the snow", and the chorus: three Es, twice
+    expect(tune('jingle-bells', 0, 5)).toEqual([67, 76, 74, 72, 67]);
+    expect(tune('jingle-bells', 47, 6)).toEqual([76, 76, 76, 76, 76, 76]);
+    // The nocturne's opening leap of a sixth, a fourth below Chopin's key
+    expect(tune('nocturne-op9-2', 0, 4)).toEqual([65, 74, 72, 74]);
+    // Mountain King: up the scale, back a third, up again
+    expect(tune('mountain-king', 0, 7)).toEqual([57, 59, 60, 62, 64, 60, 64]);
+    // The Entertainer: the falling introduction, then the tune's D, D sharp, E, C
+    expect(tune('the-entertainer', 0, 6)).toEqual([74, 76, 72, 69, 71, 67]);
+    expect(tune('the-entertainer', 12, 4)).toEqual([62, 63, 64, 72]);
+    // Turkish March: the twirl and its landing, then the same shape a third up
+    expect(tune('turkish-march', 0, 10)).toEqual([64, 62, 61, 62, 65, 67, 65, 64, 65, 69]);
+  });
+
+  it('keeps every tune as one line, so a single finger can always play it', () => {
+    for (const s of SONGS) {
+      const tune = s.notes.filter((n) => n.role === 'R');
+      for (let i = 1; i < tune.length; i++) expect(tune[i].t, `${s.id} note ${i}`).toBeGreaterThan(tune[i - 1].t);
+    }
   });
 });
 
@@ -217,6 +241,17 @@ describe('words', () => {
     const prelude = typedSong(SONG_BY_ID['prelude-in-c']);
     expect(lyricRows(prelude.parts.R)).toEqual([
       'hip, hop, pop, mop, lip, yip, nip, pip, pin, inn, ink, imp, oil, ill, nil, ion, you, him, mom (each \u00d74)', 'joy',
+    ]);
+    // a whole section played twice is spelt out once, naming where it starts
+    expect(lyricRows(typedSong(SONG_BY_ID['the-entertainer']).parts.R)).toEqual([
+      'hip hop hip hop', 'lollipop', 'hop upon him', 'lollipop', 'my pink pony', 'lollipop', 'hop upon him',
+      'oh pumpkin pumpkin pumpkin', '(again from "lollipop")',
+    ]);
+    expect(lyricRows(typedSong(SONG_BY_ID['turkish-march']).parts.R).slice(0, 6)).toEqual([
+      'jolly holly', 'only pink lolly', 'oh pony pony puppy', '(again from "jolly holly")', 'oh my puppy (\u00d72)', 'oh my hippo (\u00d72)',
+    ]);
+    expect(lyricRows(typedSong(SONG_BY_ID['mountain-king']).parts.L)).toEqual([
+      'cave bats cave rats (\u00d72)', 'fast feet fast feet (\u00d72)', 'cave bats cave rats (\u00d72)', 'eat',
     ]);
     // Für Elise: the wobble E-D#-E-D# is always "only", and at the start of the theme it falls onto "you"
     const elise = typedSong(SONG_BY_ID['fur-elise']);

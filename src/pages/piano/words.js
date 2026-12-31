@@ -93,7 +93,8 @@ export function typedSong(song) {
 
 // The words of one hand as short rows for reading before a run. A row that
 // is one word over and over is written "hip x4", a run of such rows is
-// written "hip, hop, pop (each x4)", and rows that repeat are written once.
+// written "hip, hop, pop (each x4)", and rows or whole sections that repeat
+// are written once.
 export function lyricRows(part) {
   const rows = part.lines.map(({ from, to }) => {
     const list = part.words.slice(from, to + 1).map((w) => w.text.toLowerCase());
@@ -112,9 +113,15 @@ export function lyricRows(part) {
     if (r.each) return r.text.includes(',') ? `${r.text} (each \u00d7${r.each})` : `${r.text} \u00d7${r.each}`;
     return r.times > 1 ? `${r.text} (\u00d7${r.times})` : r.text;
   });
-  // a pair of rows sung twice running: say so instead of spelling it out again
-  for (let i = 0; i + 3 < text.length; i++) {
-    if (text[i] === text[i + 2] && text[i + 1] === text[i + 3]) text.splice(i + 2, 2, '(both again)');
+  // A stretch of rows sung twice running is spelt out once: "(both again)"
+  // for a pair, "(again from ...)" naming its first row for anything longer.
+  // Longest stretch first, so a whole repeated section wins over a pair in it.
+  const note = (r) => r[0] === '(';
+  for (let k = Math.floor(text.length / 2); k >= 2; k--) {
+    for (let i = 0; i + 2 * k <= text.length; i++) {
+      const twice = text.slice(i, i + k).every((r, j) => !note(r) && r === text[i + k + j]);
+      if (twice) text.splice(i + k, k, k === 2 ? '(both again)' : `(again from "${text[i]}")`);
+    }
   }
   return text;
 }
