@@ -5,6 +5,7 @@ import { koSlotLabel } from '../utils/bracketUtils';
 import { updateMatchResult, getAllUsers, adminGetUserSegments, adminCopyUsersToGlobal, setUserRole, adminDeleteUser, adminDeleteLeague, adminRenameLeague, adminBackfillCountries, adminBackfillEmails, adminAssignWallet, adminSetFeatureFlag, adminGetFeatureFlagAuditLog, checkOracleHealth, adminRunOracleSmokeTest, adminRunAutoPoll, adminRunDailyReport, adminRunReminderCron, adminClearAntiSybil, adminGetAntiSybilBypassList, adminSetAntiSybilBypassList, adminInspectUser, fetchAdminLeaguesEnriched, adminListOutreachEligible, adminSendOutreachPreview, adminSendOutreachBatch, adminRenderOutreachPreview, adminSendOutreachCanary, fetchAdminOutreachRecentRuns, adminScheduleOutreach, adminCancelScheduledOutreach, fetchAdminOutreachScheduled, fetchAdminGlobalSubmitLog, fetchAdminDeletionLog, adminRecoverDeletedUser, adminStandingsDigestRun, adminFinalWeekEmailRun, adminWinnerReceiptRun, adminTournamentFinalize, adminPublishWinners, fetchAdminKoResolution, fetchAdminSurveyVotes, fetchAdminWinnerEligibility, fetchAdminUsersQpStatus, fetchAdminUsersEmailHistory, adminSendOutreachCustom, fetchAdminAutomationRules, adminSaveAutomationRule, adminDeleteAutomationRule, adminPreviewAutomationRule, adminAddUserToLeague, adminApplyGlobalPicksToLeague, fetchAdminQpUnsubmitted, adminRepairQpComplete, fetchAdminUserInsights, adminSweepGlobalPicksToLeagues, fetchAdminFunnelHealth, fetchAdminRankDigestConfig, adminSetRankDigestConfig, adminRankDigestPreviewNow, adminSeedRankBaseline, DEFAULT_FEATURE_FLAGS } from '../utils/db';
 import TEAM_COLORS from '../data/teamColors';
 import COUNTRIES from '../utils/countries';
+import ArchiveExportPanel from './ArchiveExportPanel';
 
 // Outreach automation segments (mirror of api/_lib/outreachSegments.js
 // SEGMENTS — kept here as display labels for the rule editor).
@@ -1626,6 +1627,7 @@ const AdminDashboard = ({ userData, platformStats, matchResults, allLeagues, not
     ...(isSuperadmin ? [{ id: 'deletions', icon: '🗑️', label: 'Deletions' }] : []),
     ...(isSuperadmin ? [{ id: 'bracketHealth', icon: '🩺', label: 'Bracket Health' }] : []),
     ...(isSuperadmin ? [{ id: 'funnelHealth', icon: '🚦', label: 'Funnel Health' }] : []),
+    ...(isSuperadmin ? [{ id: 'archive', icon: '📦', label: 'Archive' }] : []),
     { id: 'settings', icon: '⚙️', label: 'Settings' },
   ];
 
@@ -3938,6 +3940,9 @@ const AdminDashboard = ({ userData, platformStats, matchResults, allLeagues, not
           </div>
         );
       })()}
+
+      {/* ═══════ TAB: ARCHIVE (superadmin) — full export + database seal ═══════ */}
+      {tab === 'archive' && isSuperadmin && <ArchiveExportPanel adminEmail={userData?.email} />}
 
       {/* ═══════ TAB: BRACKET HEALTH (superadmin) ═══════ */}
       {tab === 'bracketHealth' && (

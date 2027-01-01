@@ -6,6 +6,7 @@ import { calculateSimpleScore, scoreGroupStage } from '../src/utils/scoringSimpl
 import { buildSimpleActuals, buildLiveGroupStandings } from './_lib/bracketResolver.js';
 import { ipHash, normalizeBypassEmail, _invalidateBypassCache } from './_lib/security.js';
 import { sendOperatorAlert } from './_lib/alerts.js';
+import { isArchiveRequest, handleArchiveRequest } from './_lib/archiveExport.js';
 import WORLD_CUP_MATCHES from '../src/data/matches.js';
 
 async function getRole(userId) {
@@ -28,6 +29,12 @@ export default async function handler(req, res) {
 
   const userId = claims.userId;
   if (!(await isAdmin(userId))) return res.status(403).json({ error: 'Admin access required' });
+
+  // Archive tools (full-database export + rules seal) live in their own
+  // module and are superadmin-only — the handler re-checks the role itself.
+  if (isArchiveRequest(req)) {
+    return handleArchiveRequest(req, res, { db, admin, userId, role: await getRole(userId) });
+  }
 
   // GET: list match results or users
   if (req.method === 'GET') {

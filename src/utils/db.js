@@ -1058,6 +1058,29 @@ export async function adminPreviewAutomationRule({ segment, cooldownDays = 3, ma
   return await apiCall('admin', 'POST', { action: 'automationRulePreview', segment, cooldownDays, maxPerRun });
 }
 
+// ---- ARCHIVE (superadmin) ----
+// Thin wrappers over api/_lib/archiveExport.js. Shaped as one `api` object
+// so src/utils/archiveExport.js can drive it without knowing about HTTP.
+export const adminArchiveApi = {
+  manifest: () => apiCall('admin?type=archiveManifest'),
+  count: ({ kind, name }) =>
+    apiCall(`admin?type=archiveCount&kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}`),
+  page: ({ kind, name, after, discover }) => {
+    const qs = new URLSearchParams({ type: 'archivePage', kind, name });
+    if (after) qs.set('after', after);
+    if (discover) qs.set('discover', '1');
+    return apiCall(`admin?${qs.toString()}`);
+  },
+  authUsers: (pageToken) =>
+    apiCall(`admin?type=archiveAuthUsers${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`),
+  rules: () => apiCall('admin?type=archiveRules'),
+  // Authenticated so the CDN is bypassed and the board is computed fresh.
+  leaderboard: (leagueId) =>
+    apiCall(`simple-leaderboard?leagueId=${encodeURIComponent(leagueId)}&_ts=${Date.now()}`),
+  sealRules: () => apiCall('admin', 'POST', { action: 'archiveSealRules', confirm: 'SEAL' }),
+  unsealRules: () => apiCall('admin', 'POST', { action: 'archiveUnsealRules', confirm: 'UNSEAL' }),
+};
+
 // ---- PLATFORM STATS ----
 // Routes through /api/public?type=stats so the client never needs read
 // access to the entire /users collection (Firestore rules now restrict
