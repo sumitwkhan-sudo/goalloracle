@@ -1,5 +1,57 @@
 # GoalOracle — Project Memory
 
+## ARCHIVED — the site is switched off (January 2027)
+
+**GoalOracle is paused on purpose.** The operator switched it off after
+World Cup 2026. Everything below this section describes the app as it
+was when live; none of it is deployed right now. Do not "fix" the
+missing API or the pause page — they are the intended state. Restart
+only when the operator asks.
+
+### What "off" means
+
+| Part | State while archived |
+|---|---|
+| Public site | One static page (`archive/index.html`), frozen copies of Privacy / Terms / Official Rules (`archive/*.html`), and the piano page. Built by `npm run build:archive`. No app bundle, no analytics. |
+| API | Not deployed. `.vercelignore` excludes `api/` and `middleware.js`, so every `/api/*` address returns "not found". The code is untouched in the repo. |
+| Scheduled jobs | None. The `crons` block was removed from `vercel.json`. |
+| Database | All Firestore data is kept. The security rules were replaced with a deny-all "seal" from Admin → Archive, so browsers cannot read or write anything. The Firebase console still can. |
+| Pre-seal rules | Saved in Firestore at `/config/archivedFirestoreRules` and in the operator's archive ZIP as `firestore-rules-live.txt`. Firebase console → Firestore → Rules also keeps a version history. |
+| Data copy | The operator holds an offline ZIP (`goaloracle-archive-YYYY-MM-DD.zip`) downloaded from Admin → Archive: raw JSON per collection, spreadsheets, final leaderboards, checksums. It contains personal data. |
+| Sign-in accounts | Firebase Auth users are untouched. |
+| Contact | `support@goaloracle.io` is no longer monitored. The pause page reveals the operator's contact address on click (assembled in script so it is not in the page source). |
+
+### Restart runbook
+
+The switch-off is one commit, so restarting is mostly undoing it.
+
+1. **Find and revert the switch-off commit** on a fresh branch:
+   `git log --oneline --grep "Switch the site off"`, then `git revert <sha>`.
+   That restores `vercel.json` (normal build, functions, crons) and
+   `.vercelignore` (API deployed again). Do not push to `main` yet.
+2. **Check for stale queued email before the jobs come back.** The
+   revert re-enables the every-5-minutes `outreach-drain` job. In the
+   Firebase console look at `/outreachScheduled` for docs with
+   `status == 'pending'` (they would send immediately, months late),
+   `/automationRules` for enabled rules, and `/config/rankDigest`
+   (`enabled`). Cancel or disable anything that should not fire.
+3. **Put the Firestore rules back first** (the app cannot load user
+   data while sealed): Firebase console → Firestore → Rules → pick the
+   version from just before the seal and publish it. Cross-check it
+   against `/config/archivedFirestoreRules` (`files[0].content`) or
+   the ZIP copy. `firestore.rules` in the repo is a reference copy and
+   may lag what was live.
+4. **Check the outside services still work:** Vercel environment
+   variables, Firebase billing plan, Resend (domain + webhook to
+   `/api/webhooks/resend`), football-data.org key, PostHog.
+5. **Push to `main`** with the operator's go-ahead, then verify
+   `/api/health`, sign-in, and a leaderboard.
+6. **Decide what to keep from archive mode:** the Admin → Archive tab
+   can stay. Delete this section and update the dates in
+   `src/config/legal.js` for whatever tournament comes next.
+
+---
+
 FIFA World Cup 26 prediction game. Two modes: **Quick Picks** (rank groups + pick best-thirds + fill bracket) and **Classic Predictions** (score + result for every fixture).
 
 ## Stack
