@@ -7,6 +7,9 @@
 //      subcollection names the code is known to use are always exported even
 //      if discovery finds none. Every export is paged by document ID so each
 //      document is read exactly once.
+//      Known limit: a subcollection whose name is NOT in KNOWN_SUBCOLLECTIONS
+//      and which exists only under deleted parent documents is invisible to
+//      both routes. The codebase writes no such subcollection.
 //   2. Lossless. Firestore-only types (timestamps, geopoints, references,
 //      bytes) are written as tagged objects so a restore can rebuild them.
 //   3. Checkable. Counts are taken server-side (count() aggregation) so the
@@ -53,7 +56,9 @@ service cloud.firestore {
 
 // Where the pre-seal rules are parked inside the database itself, so the
 // exact text that was live is recoverable without the export ZIP.
-const SAVED_RULES_DOC = ['settings', 'archivedFirestoreRules'];
+// Where the pre-seal rules are kept. /config has no client rule at all (it is
+// server-only), unlike /settings, which any visitor may read.
+const SAVED_RULES_DOC = ['config', 'archivedFirestoreRules'];
 
 // ---------------------------------------------------------------------------
 // Pure helpers
@@ -291,7 +296,7 @@ export async function readFirestoreRules(admin) {
 }
 
 // Replace the live rules with deny-all. The rules that were live are first
-// saved to /settings/archivedFirestoreRules so they can be put back exactly.
+// saved to /config/archivedFirestoreRules so they can be put back exactly.
 export async function sealFirestoreRules(admin, db, actorId) {
   const before = await readFirestoreRules(admin);
   if (before.sealed) return { sealed: true, alreadySealed: true, ruleset: before.name };

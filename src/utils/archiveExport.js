@@ -9,14 +9,16 @@
 // Orchestration
 // ---------------------------------------------------------------------------
 
-async function withRetry(fn, attempts = 4) {
+const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function withRetry(fn, attempts = 4, sleep = realSleep) {
   let lastErr;
   for (let i = 0; i < attempts; i++) {
     try {
       return await fn();
     } catch (e) {
       lastErr = e;
-      if (i < attempts - 1) await new Promise((r) => setTimeout(r, 400 * 2 ** i));
+      if (i < attempts - 1) await sleep(400 * 2 ** i);
     }
   }
   throw lastErr;
@@ -29,10 +31,10 @@ async function withRetry(fn, attempts = 4) {
 // clean pages, so one network blip does not slow a whole large collection.
 const FIRST_RETRY_PAGE = 100;
 const FULL_PAGE = 400; // the server's own maximum
-const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PAGE_ATTEMPTS = 8;
 async function fetchPage(api, params, sizing, sleep) {
   let lastErr;
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < PAGE_ATTEMPTS; i++) {
     try {
       const res = await api.page(sizing.limit ? { ...params, limit: sizing.limit } : params);
       if (sizing.limit && ++sizing.clean >= 3) {
@@ -44,7 +46,9 @@ async function fetchPage(api, params, sizing, sleep) {
       lastErr = e;
       sizing.clean = 0;
       sizing.limit = sizing.limit ? Math.max(1, Math.floor(sizing.limit / 4)) : FIRST_RETRY_PAGE;
-      if (i < 5) await sleep(400 * 2 ** Math.min(i, 3));
+      // Waits add up to about half a minute, enough to ride out a short
+      // network drop without abandoning a long download.
+      if (i < PAGE_ATTEMPTS - 1) await sleep(Math.min(400 * 2 ** i, 8000));
     }
   }
   throw lastErr;
@@ -89,7 +93,7 @@ async function pullAll(api, { kind, name }, onPage, sleep) {
 // Returns the reconciliation table: one row per collection with the count
 // before, the number exported, the count after, and whether they agree.
 export async function exportEverything(api, { onItem = () => {}, onProgress = () => {}, sleep = realSleep } = {}) {
-  const manifest = await withRetry(() => api.manifest());
+  const manifest = await withRetry(() => api.manifest(), 4, sleep);
   const reconciliation = [];
 
   const groupBefore = new Map((manifest.knownSubcollections || []).map((g) => [g.name, g.count]));
@@ -101,19 +105,19 @@ export async function exportEverything(api, { onItem = () => {}, onProgress = ()
       onProgress({ phase: 'export', kind, name, fetched: n, expected: countBefore });
     }, sleep);
     for (const s of subcollections) groupNames.add(s);
-    // Recount only when the first count disagrees — the site may still be
-    // live, so a new signup mid-export is legitimate drift, not data loss.
-    let countAfter = countBefore;
-    if (countBefore === null || docs.length !== countBefore) {
-      countAfter = (await withRetry(() => api.count({ kind, name }))).count;
-    }
+    // Always count again once the pages are in, and judge against THAT
+    // number. Matching the earlier count is not proof: a document added
+    // behind the paging cursor while we were reading leaves "exported" equal
+    // to the old count with one document missing.
+    const countAfter = (await withRetry(() => api.count({ kind, name }), 4, sleep)).count;
     const row = {
       kind, name,
       countBefore,
       exported: docs.length,
       countAfter,
       duplicates,
-      ok: duplicates === 0 && (docs.length === countBefore || docs.length === countAfter),
+      changedDuringExport: countBefore !== null && countBefore !== countAfter,
+      ok: duplicates === 0 && docs.length === countAfter,
     };
     reconciliation.push(row);
     await onItem({ kind, name, docs, row });
@@ -197,7 +201,9 @@ export function flattenForCsv(data, maxDepth = 2) {
 // A cell that starts with = + - @ (or tab / CR) is run as a formula by Excel
 // and Sheets. Names, league titles and house rules are typed by strangers, so
 // any such cell gets a leading apostrophe, which spreadsheets show as text.
-// Genuine numbers are left alone so negative values still sum.
+// Genuine numbers are left alone so negative values still sum. Cells holding
+// a semicolon or tab are quoted too: some spreadsheet locales split on those,
+// which would otherwise let text after one start a fresh cell.
 export function csvCell(v) {
   if (v === null || v === undefined) return '';
   let s;
@@ -207,7 +213,7 @@ export function csvCell(v) {
     s = typeof v === 'string' ? v : JSON.stringify(v);
     if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   }
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  return /[",;\t\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 // Rows -> CSV text. Starts with a UTF-8 byte-order mark so Excel reads
@@ -300,6 +306,14 @@ export function buildLeaguesReport(leagueDocs, userDocs) {
   return toCsv(columns, rows);
 }
 
+// A date as ISO text. Anything that is not a readable date is passed through
+// as it came rather than thrown on: one odd value must not cost the report.
+function toIsoOrRaw(v) {
+  if (v === null || v === undefined || v === '') return '';
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? v : d.toISOString();
+}
+
 // `boards` is [{ leagueId, leaderboard: [...rows as the live API served them] }].
 // Row order is kept exactly as served: that IS the official ranking (points,
 // then the published tie-breaks), so rank is simply the position.
@@ -327,7 +341,7 @@ export function buildLeaderboardsReport(boards, leagueDocs, userDocs) {
         totalAccuracy: r.totalAccuracy ?? 0,
         hasSubmitted: r.hasSubmitted ? 'yes' : 'no',
         isComplete: r.isComplete ? 'yes' : 'no',
-        submittedAt: r.submittedAt ? new Date(r.submittedAt).toISOString() : '',
+        submittedAt: toIsoOrRaw(r.submittedAt),
         winnerPick: typeof r.winner === 'string' ? r.winner : (r.winner?.name ?? r.winner?.team ?? ''),
         runnerUpPick: typeof r.runnerUp === 'string' ? r.runnerUp : (r.runnerUp?.name ?? r.runnerUp?.team ?? ''),
         country: r.country ?? '',
@@ -364,9 +378,9 @@ export function buildReadme({ generatedAt, exportedBy, reconciliation, notes = [
     `Documents:    ${total} across ${reconciliation.length} collections`,
     `Completeness: ${bad.length === 0 ? 'every collection reconciled against the server count' : `${bad.length} collection(s) did NOT reconcile - see MANIFEST.json`}`,
     '',
-    'This file contains personal data (names, email addresses, locations).',
-    'Keep it somewhere private and encrypted. Do not email it or put it in a',
-    'shared folder.',
+    'This file contains personal data (names, email addresses, locations)',
+    'and the passcodes of private leagues. Keep it somewhere private and',
+    'encrypted. Do not email it or put it in a shared folder.',
     '',
     'What is inside',
     '--------------',
@@ -389,6 +403,16 @@ export function buildReadme({ generatedAt, exportedBy, reconciliation, notes = [
     '           when this archive was made. Republish these to reopen the',
     '           database if the site is ever restarted.',
     'MANIFEST.json  Counts and a SHA-256 checksum for every file.',
+    '',
+    'If the database was sealed',
+    '-------------------------',
+    'Sealing replaces the security rules with "deny everything". The data is',
+    'untouched, but the GoalOracle admin page will not open while the seal is',
+    'on, because the app itself can no longer read the database. To reopen',
+    'it: Firebase console > Firestore Database > Rules, pick the version from',
+    'just before the seal in the history, and publish it. The same rules are',
+    'in firestore-rules-live.txt here (if this archive was made before the',
+    'seal) and in the database at config/archivedFirestoreRules.',
     '',
     'Opening the CSV files',
     '---------------------',

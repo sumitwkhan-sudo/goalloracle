@@ -1075,7 +1075,8 @@ export const adminArchiveApi = {
   authUsers: (pageToken) =>
     apiCall(`admin?type=archiveAuthUsers${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`),
   rules: () => apiCall('admin?type=archiveRules'),
-  // Authenticated so the CDN is bypassed and the board is computed fresh.
+  // Authenticated so the shared CDN copy is bypassed. The server may still
+  // answer from its own 15-minute leaderboard cache.
   leaderboard: (leagueId) =>
     apiCall(`simple-leaderboard?leagueId=${encodeURIComponent(leagueId)}&_ts=${Date.now()}`),
   sealRules: () => apiCall('admin', 'POST', { action: 'archiveSealRules', confirm: 'SEAL' }),

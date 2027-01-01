@@ -7,7 +7,7 @@
 
 import {
   exportEverything, collectionToCsv, buildUsersReport, buildLeaguesReport,
-  buildLeaderboardsReport, buildReadme, safeFileName,
+  buildLeaderboardsReport, buildReadme, safeFileName, withRetry,
 } from './archiveExport';
 import { createArchiveZip, docsToJsonLines } from './archiveZip';
 
@@ -25,7 +25,8 @@ async function mapLimit(items, limit, fn) {
   }));
 }
 
-export async function runArchiveExport(api, { exportedBy = null, onProgress = () => {} } = {}) {
+// `sleep` is only passed by tests, to skip the real waits between retries.
+export async function runArchiveExport(api, { exportedBy = null, onProgress = () => {}, sleep } = {}) {
   const zip = await createArchiveZip();
   const notes = [];
   let users = [];
@@ -44,6 +45,7 @@ export async function runArchiveExport(api, { exportedBy = null, onProgress = ()
   // 1. Every Firestore document.
   const { generatedAt, reconciliation } = await exportEverything(api, {
     onProgress,
+    sleep,
     onItem: async ({ kind, name, docs }) => {
       const base = uniqueBase(kind, name);
       const dir = kind === 'group' ? 'subcollections/' : '';
@@ -63,7 +65,8 @@ export async function runArchiveExport(api, { exportedBy = null, onProgress = ()
     let token = null;
     const seenTokens = new Set();
     do {
-      const res = await api.authUsers(token);
+      const pageToken = token;
+      const res = await withRetry(() => api.authUsers(pageToken), 4, sleep);
       all.push(...(res.users || []));
       token = res.next || null;
       if (token && seenTokens.has(token)) throw new Error('sign-in record paging did not advance');
@@ -79,14 +82,14 @@ export async function runArchiveExport(api, { exportedBy = null, onProgress = ()
   let rulesInfo = null;
   onProgress({ phase: 'rules' });
   try {
-    const rules = await api.rules();
+    const rules = await withRetry(() => api.rules(), 4, sleep);
     rulesInfo = { name: rules.name, createTime: rules.createTime, sealed: !!rules.sealed };
     const body = (rules.files || [])
       .map((f) => ((rules.files.length > 1 ? `// ---- ${f.name} ----\n` : '') + f.content))
       .join('\n');
     await zip.add('firestore-rules-live.txt', body);
     if (rules.sealed) {
-      notes.push('The database was already sealed when this archive was made, so firestore-rules-live.txt holds the deny-all rules. The rules to republish on restart are in raw/settings.json (document settings/archivedFirestoreRules) and in firestore.rules in the code repository.');
+      notes.push('The database was already sealed when this archive was made, so firestore-rules-live.txt holds the deny-all rules. The rules to republish on restart are in raw/config.json (document config/archivedFirestoreRules) and in firestore.rules in the code repository.');
     }
   } catch (e) {
     notes.push(`Live security rules were NOT exported: ${e.message}. A copy is in firestore.rules in the code repository.`);
@@ -101,7 +104,7 @@ export async function runArchiveExport(api, { exportedBy = null, onProgress = ()
   await mapLimit(boardLeagues, 4, async (d) => {
     const leagueId = idOf(d);
     try {
-      const res = await api.leaderboard(leagueId);
+      const res = await withRetry(() => api.leaderboard(leagueId), 3, sleep);
       boards.push({ leagueId, leaderboard: res?.leaderboard || [] });
     } catch (e) {
       notes.push(`Final leaderboard for league "${d.data?.name || leagueId}" (${leagueId}) was NOT exported: ${e.message}. Its scores are still in raw/subcollections/scores.json.`);
@@ -111,9 +114,20 @@ export async function runArchiveExport(api, { exportedBy = null, onProgress = ()
 
   // 5. Reports for humans.
   onProgress({ phase: 'reports' });
-  await zip.add('reports/users.csv', buildUsersReport(users, leagues));
-  await zip.add('reports/leagues.csv', buildLeaguesReport(leagues, users));
-  await zip.add('reports/final-leaderboards.csv', buildLeaderboardsReport(boards, leagues, users));
+  // A report is a convenience view of data that is already in raw/. If one
+  // cannot be built, say so and keep the archive rather than lose the run.
+  const reports = [
+    ['reports/users.csv', () => buildUsersReport(users, leagues)],
+    ['reports/leagues.csv', () => buildLeaguesReport(leagues, users)],
+    ['reports/final-leaderboards.csv', () => buildLeaderboardsReport(boards, leagues, users)],
+  ];
+  for (const [file, build] of reports) {
+    try {
+      await zip.add(file, build());
+    } catch (e) {
+      notes.push(`${file} could NOT be built: ${e.message}. The data it summarises is complete in raw/.`);
+    }
+  }
 
   const unreconciled = reconciliation.filter((r) => !r.ok);
   for (const r of unreconciled) {

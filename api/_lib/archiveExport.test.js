@@ -163,8 +163,10 @@ describe('seal and unseal', () => {
     const out = await sealFirestoreRules(rules.admin, db, 'me');
     expect(out).toMatchObject({ sealed: true, alreadySealed: false });
     expect(rules.state.live).toBe(SEALED_RULES);
-    expect(db.docs.get('settings/archivedFirestoreRules').files).toEqual([{ name: 'firestore.rules', content: OPEN_RULES }]);
-    expect(db.docs.get('settings/archivedFirestoreRules').savedBy).toBe('me');
+    expect(db.docs.get('config/archivedFirestoreRules').files).toEqual([{ name: 'firestore.rules', content: OPEN_RULES }]);
+    expect(db.docs.get('config/archivedFirestoreRules').savedBy).toBe('me');
+    // Not in /settings, which any visitor can read.
+    expect(db.docs.has('settings/archivedFirestoreRules')).toBe(false);
     expect(db.logs).toHaveLength(1);
     expect(db.logs[0]).toMatchObject({ collection: 'adminLogs', action: 'archive_seal_rules', adminId: 'me' });
   });
@@ -176,7 +178,7 @@ describe('seal and unseal', () => {
     const again = await sealFirestoreRules(rules.admin, db, 'me');
     expect(again).toMatchObject({ sealed: true, alreadySealed: true });
     expect(rules.state.releases).toHaveLength(1);
-    expect(db.docs.get('settings/archivedFirestoreRules').files[0].content).toBe(OPEN_RULES);
+    expect(db.docs.get('config/archivedFirestoreRules').files[0].content).toBe(OPEN_RULES);
   });
 
   test('refuses to seal when there would be nothing to restore from', async () => {

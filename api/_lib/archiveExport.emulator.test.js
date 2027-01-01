@@ -10,8 +10,8 @@
  *
  * The point is to prove the claims a mock can't: paging by document ID reads
  * every document exactly once, collection-group cursors work, subcollections
- * (including ones nobody listed, and ones under deleted parents) are found,
- * and the server counts reconcile with what was exported.
+ * (including ones nobody listed, and known-name ones under deleted parents)
+ * are found, and the server counts reconcile with what was exported.
  */
 
 import { describe, test, expect, beforeAll } from 'vitest';

@@ -123,8 +123,8 @@ export default function ArchiveExportPanel({ adminEmail }) {
         <p className="form-hint" style={{ marginTop: 0 }}>
           Builds one ZIP with every record in the database: readable spreadsheets (users, leagues,
           final leaderboards), a spreadsheet per collection, and a complete raw copy that could rebuild
-          the database. Nothing is changed or deleted. It contains names and email addresses, so store
-          it somewhere private.
+          the database. No player data is changed or deleted. It contains names and email addresses,
+          so store it somewhere private. Stay on this tab until it finishes.
         </p>
 
         {run.state !== 'running' && (
@@ -140,7 +140,7 @@ export default function ArchiveExportPanel({ adminEmail }) {
         )}
         {run.state === 'error' && (
           <p className="form-hint" style={{ color: '#E5484D' }}>
-            <AlertTriangle size={12} /> Export stopped: {run.error}. Nothing was changed. You can run it again.
+            <AlertTriangle size={12} /> Export stopped: {run.error}. No player data was changed. You can run it again.
           </p>
         )}
 
@@ -153,7 +153,7 @@ export default function ArchiveExportPanel({ adminEmail }) {
               {`, ${m.leaderboards} leaderboards. `}
               {m.allReconciled
                 ? 'Every collection matches the server count.'
-                : 'Some collections did not match the server count. See below before relying on this file.'}
+                : 'Some collections did not match the server count, usually because something was written while the export ran. Run the export again before relying on this file.'}
             </p>
             {download && (
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => triggerDownload(download.url, download.fileName)}>
@@ -196,9 +196,9 @@ export default function ArchiveExportPanel({ adminEmail }) {
         <p className="form-hint" style={{ marginTop: 0 }}>
           Replaces the database security rules with "deny everything", so no browser, including one with
           an old login, can read or write any data. The live site stops working for visitors the moment
-          you do this, and this admin page may not open again after a reload. You keep full access
-          through the Firebase console. The current rules are saved first, and the seal can be undone
-          from the button here or later from the console (Firestore Database → Rules → history).
+          you do this, and this admin page will not open again once you leave or reload it. You keep
+          full access through the Firebase console. The current rules are saved first. To undo, use the
+          button here before leaving, or later the console (Firestore Database → Rules → history).
         </p>
 
         {rules.state === 'loading' && <div className="admin-empty">Checking current rules…</div>}

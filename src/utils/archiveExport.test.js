@@ -74,6 +74,18 @@ describe('exportEverything', () => {
     expect(reconciliation[0]).toMatchObject({ countBefore: 4, exported: 5, countAfter: 5, ok: true });
   });
 
+  test('a document added behind the cursor mid-export is caught, even though the old count still matches', async () => {
+    // 3 existed at the start and 3 were exported, but a 4th landed at a spot
+    // the paging had already passed. Only the count taken afterwards shows it.
+    const store = { 'collection:users': mk('users', 3) };
+    const api = fakeApi(store);
+    api.count = async () => ({ count: 4 });
+    const { reconciliation } = await exportEverything(api);
+    expect(reconciliation[0]).toMatchObject({
+      countBefore: 3, exported: 3, countAfter: 4, changedDuringExport: true, ok: false,
+    });
+  });
+
   test('a genuine shortfall is flagged, not hidden', async () => {
     const store = { 'collection:users': mk('users', 5) };
     const api = fakeApi(store, {
@@ -139,7 +151,7 @@ describe('exportEverything', () => {
       page: async ({ limit }) => { asked.push(limit ?? 'default'); throw new Error('permission denied'); },
     };
     await expect(exportEverything(api, { sleep: async () => {} })).rejects.toThrow('permission denied');
-    expect(asked).toEqual(['default', 100, 25, 6, 1, 1]);
+    expect(asked).toEqual(['default', 100, 25, 6, 1, 1, 1, 1]);
   });
 
   test('a flaky page is retried rather than failing the whole export', async () => {
@@ -158,7 +170,14 @@ describe('CSV', () => {
     expect(csvCell('+1 555 0100')).toBe("'+1 555 0100");
     expect(csvCell('-cmd')).toBe("'-cmd");
     expect(csvCell('@SUM(A1)')).toBe("'@SUM(A1)");
-    expect(csvCell('\tTabbed')).toBe("'\tTabbed");
+    expect(csvCell('\tTabbed')).toBe('"\'\tTabbed"');
+  });
+
+  test('text that a semicolon-separated spreadsheet would split into a formula stays in one cell', () => {
+    // In locales where ; separates cells, an unquoted "x;=cmd" becomes two
+    // cells and the second one runs.
+    expect(csvCell('x;=cmd|A!Z')).toBe('"x;=cmd|A!Z"');
+    expect(csvCell('a\t=1+1')).toBe('"a\t=1+1"');
   });
 
   test('real numbers and ordinary text are left alone', () => {
@@ -388,7 +407,7 @@ describe('runArchiveExport (whole pipeline, in memory)', () => {
     const result = await runArchiveExport(build({
       authUsers: async () => { throw new Error('auth down'); },
       rules: async () => { throw new Error('permission denied'); },
-    }));
+    }), { sleep: async () => {} });
     const files = await open(result);
     expect(files['raw/auth-users.json']).toBeUndefined();
     expect(files['firestore-rules-live.txt']).toBeUndefined();
@@ -398,6 +417,52 @@ describe('runArchiveExport (whole pipeline, in memory)', () => {
     expect(manifest.notes.join('\n')).toMatch(/Sign-in records.*NOT exported: auth down/);
     expect(manifest.notes.join('\n')).toMatch(/security rules were NOT exported: permission denied/);
     expect(JSON.parse(files['raw/users.json'])).toHaveLength(3); // the data itself is intact
+  });
+
+  test('a blip on the sign-in records or rules is retried, not reported as missing', async () => {
+    let authFails = 1;
+    let rulesFails = 2;
+    const base = build();
+    const result = await runArchiveExport({
+      ...base,
+      authUsers: async (t) => { if (authFails-- > 0) throw new Error('blip'); return base.authUsers(t); },
+      rules: async () => { if (rulesFails-- > 0) throw new Error('blip'); return base.rules(); },
+    }, { sleep: async () => {} });
+    const files = await open(result);
+    const manifest = JSON.parse(files['MANIFEST.json']);
+    expect(manifest.authUsers).toBe(2);
+    expect(manifest.rules).toMatchObject({ name: 'rs1' });
+    expect(manifest.notes.join('\n')).not.toMatch(/blip/);
+  });
+
+  test('an unreadable date in a leaderboard row is kept as it came, not a crash', async () => {
+    const odd = { seconds: 1780000000, nanoseconds: 0 };
+    const result = await runArchiveExport(build({
+      leaderboard: async () => ({ leaderboard: [
+        { userId: 'u1', displayName: 'Ann', totalScore: 10, hasSubmitted: true, submittedAt: odd },
+        { userId: 'u2', displayName: 'Bob', totalScore: 8, hasSubmitted: true, submittedAt: 1780000000000 },
+      ] }),
+    }));
+    const files = await open(result);
+    expect(files['reports/final-leaderboards.csv']).toContain('2026-05-28T');
+    expect(files['reports/final-leaderboards.csv']).toContain('seconds');
+    expect(JSON.parse(files['MANIFEST.json']).notes.join('\n')).not.toMatch(/could NOT be built/);
+  });
+
+  test('a report that cannot be built is noted and the rest of the archive still arrives', async () => {
+    // The leaderboard endpoint answers with something that is not a list.
+    const result = await runArchiveExport(build({
+      leaderboard: async () => ({ leaderboard: { unexpected: 'shape' } }),
+    }));
+    const files = await open(result);
+    const manifest = JSON.parse(files['MANIFEST.json']);
+    expect(files['reports/final-leaderboards.csv']).toBeUndefined();
+    expect(manifest.notes.join('\n')).toMatch(/reports\/final-leaderboards\.csv could NOT be built/);
+    expect(files['README.txt']).toContain('could NOT be built');
+    // Everything else is intact, including the other two reports.
+    expect(files['reports/users.csv']).toContain('ann@example.com');
+    expect(files['reports/leagues.csv']).toContain('Friends');
+    expect(JSON.parse(files['raw/users.json'])).toHaveLength(3);
   });
 
   test('an archive taken after sealing says where the real rules are', async () => {
