@@ -7,13 +7,29 @@ Everything below this section describes the app as it was when live.
 Do not "fix" missing scheduled jobs, a missing API or the pause page:
 they are intended. Restart only when the operator asks.
 
-**Current state: switched off (1 January 2027).** The public site is
-the static pause page, the API is not deployed, and there are no
-scheduled jobs. The operator downloaded the archive and sealed the
-database from Admin → Archive first. The seal was then confirmed from
-outside: documents that anyone could read under the old rules
-(`/settings/*`, `/leagues/global-simple`, `/matchResults/*`) now answer
-"permission denied" to an anonymous request.
+**Current state: switched off, database NOT sealed (1 January 2027).**
+The public site is the static pause page, the API is not deployed, and
+there are no scheduled jobs. The database is still on its live rules.
+The message of commit `e660dc8` says the seal was confirmed; that was
+wrong (the check queried a placeholder project id). A correct check,
+made after the switch-off, showed that a request with no sign-in can
+still read `/users` (including email addresses), `/leagues` (including
+passcodes), `/predictions`, `/simplePredictions` and `/matchResults`.
+The live rules are therefore looser than `firestore.rules` in this
+repo, which says user documents are self-read only. It is not confirmed
+that the operator holds the archive ZIP.
+
+Still to do, in this order: get the archive if it is not held (restore
+`vercel.json` and `.vercelignore` from commit `0fa797c` to re-open the
+export window), then seal, either with the Seal button or by
+publishing `SEALED_RULES` from `api/_lib/archiveExport.js` in Firebase
+console → Firestore → Rules.
+
+To check the seal from outside, request
+`https://firestore.googleapis.com/v1/projects/<project id>/databases/(default)/documents/leagues/global-simple`
+with no sign-in: sealed answers 403, unsealed answers 200. Use the real
+project id (the `VITE_FIREBASE_PROJECT_ID` value in Vercel), not the
+variable name in `src/config/firebase.js`, which also answers 403.
 
 The switch-off is two files: `vercel.json` builds the pause page and
 `.vercelignore` excludes `api/` and `middleware.js`.
@@ -25,7 +41,7 @@ The switch-off is two files: `vercel.json` builds the pause page and
 | Public site | One static page (`archive/index.html`), frozen copies of Privacy / Terms / Official Rules (`archive/*.html`), and the piano page. Built by `npm run build:archive`. No app bundle, no analytics. |
 | API | Not deployed. `.vercelignore` excludes `api/` and `middleware.js`, so every `/api/*` address returns "not found". The code is untouched in the repo. |
 | Scheduled jobs | None. The `crons` block was removed from `vercel.json`. |
-| Database | All Firestore data is kept. The security rules are replaced with a deny-all "seal" from Admin → Archive, so browsers cannot read or write anything. The Firebase console still can. |
+| Database | All Firestore data is kept. Target: the security rules are replaced with a deny-all "seal", so browsers cannot read or write anything while the Firebase console still can. **Not done yet, see above.** |
 | Pre-seal rules | The Seal button saves them in Firestore at `/config/archivedFirestoreRules`, and the archive ZIP carries a copy as `firestore-rules-live.txt` (neither was checked from outside). Firebase console → Firestore → Rules keeps a version history either way. |
 | Data copy | The operator holds an offline ZIP (`goaloracle-archive-YYYY-MM-DD.zip`) downloaded from Admin → Archive: raw JSON per collection, spreadsheets, final leaderboards, checksums. It contains personal data. |
 | Sign-in accounts | Firebase Auth users are untouched. |
