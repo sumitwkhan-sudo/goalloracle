@@ -196,8 +196,9 @@ export default function ArchiveExportPanel({ adminEmail }) {
         <p className="form-hint" style={{ marginTop: 0 }}>
           Replaces the database security rules with "deny everything", so no browser, including one with
           an old login, can read or write any data. The live site stops working for visitors the moment
-          you do this. You keep full access through the Firebase console. The current rules are saved
-          first so this can be undone.
+          you do this, and this admin page may not open again after a reload. You keep full access
+          through the Firebase console. The current rules are saved first, and the seal can be undone
+          from the button here or later from the console (Firestore Database → Rules → history).
         </p>
 
         {rules.state === 'loading' && <div className="admin-empty">Checking current rules…</div>}
