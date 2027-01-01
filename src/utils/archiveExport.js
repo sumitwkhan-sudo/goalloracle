@@ -22,18 +22,47 @@ async function withRetry(fn, attempts = 4) {
   throw lastErr;
 }
 
+// One page, asking for a smaller page each time the request fails. A failed
+// page is most often one that was too heavy for the server's time or size
+// limit, so repeating the same request would just fail the same way. The
+// smaller size is kept while it is needed and grows back after a run of
+// clean pages, so one network blip does not slow a whole large collection.
+const FIRST_RETRY_PAGE = 100;
+const FULL_PAGE = 400; // the server's own maximum
+const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function fetchPage(api, params, sizing, sleep) {
+  let lastErr;
+  for (let i = 0; i < 6; i++) {
+    try {
+      const res = await api.page(sizing.limit ? { ...params, limit: sizing.limit } : params);
+      if (sizing.limit && ++sizing.clean >= 3) {
+        sizing.clean = 0;
+        sizing.limit = sizing.limit * 2 >= FULL_PAGE ? null : sizing.limit * 2;
+      }
+      return res;
+    } catch (e) {
+      lastErr = e;
+      sizing.clean = 0;
+      sizing.limit = sizing.limit ? Math.max(1, Math.floor(sizing.limit / 4)) : FIRST_RETRY_PAGE;
+      if (i < 5) await sleep(400 * 2 ** Math.min(i, 3));
+    }
+  }
+  throw lastErr;
+}
+
 // Pull one collection (or collection group) page by page.
 // Returns { docs, subcollections, duplicates }.
-async function pullAll(api, { kind, name }, onPage) {
+async function pullAll(api, { kind, name }, onPage, sleep) {
   const docs = [];
   const seen = new Set();
   const subcollections = new Set();
+  const sizing = { limit: null, clean: 0 };
   let duplicates = 0;
   let after = null;
   // Hard stop so a cursor bug can never spin forever: no collection here is
   // anywhere near this many pages.
   for (let page = 0; page < 100000; page++) {
-    const res = await withRetry(() => api.page({ kind, name, after, discover: true }));
+    const res = await fetchPage(api, { kind, name, after, discover: true }, sizing, sleep);
     for (const d of res.docs || []) {
       if (seen.has(d.path)) { duplicates++; continue; }
       seen.add(d.path);
@@ -59,7 +88,7 @@ async function pullAll(api, { kind, name }, onPage) {
 //
 // Returns the reconciliation table: one row per collection with the count
 // before, the number exported, the count after, and whether they agree.
-export async function exportEverything(api, { onItem = () => {}, onProgress = () => {} } = {}) {
+export async function exportEverything(api, { onItem = () => {}, onProgress = () => {}, sleep = realSleep } = {}) {
   const manifest = await withRetry(() => api.manifest());
   const reconciliation = [];
 
@@ -70,7 +99,7 @@ export async function exportEverything(api, { onItem = () => {}, onProgress = ()
     onProgress({ phase: 'export', kind, name, fetched: 0, expected: countBefore });
     const { docs, subcollections, duplicates } = await pullAll(api, { kind, name }, (n) => {
       onProgress({ phase: 'export', kind, name, fetched: n, expected: countBefore });
-    });
+    }, sleep);
     for (const s of subcollections) groupNames.add(s);
     // Recount only when the first count disagrees — the site may still be
     // live, so a new signup mid-export is legitimate drift, not data loss.

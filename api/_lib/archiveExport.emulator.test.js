@@ -217,6 +217,35 @@ describe.skipIf(!RUN)('archive export against the Firestore emulator', () => {
     expect(res.next).toBe('b0');
   });
 
+  test('a requested page size is honoured, and an exact-size last page still ends cleanly', async () => {
+    const got = [];
+    let after = null;
+    let pages = 0;
+    do {
+      const res = await exportPage(db, { kind: 'collection', name: 'bigDocs', after, limit: 3 });
+      expect(res.docs.length).toBeLessThanOrEqual(3);
+      got.push(...res.docs.map((d) => d.path));
+      after = res.next;
+      pages++;
+    } while (after);
+    // 6 docs at 3 per page: two full pages, then an empty page that says "done".
+    expect(pages).toBe(3);
+    expect(got).toEqual(['bigDocs/b0', 'bigDocs/b1', 'bigDocs/b2', 'bigDocs/b3', 'bigDocs/b4', 'bigDocs/b5']);
+  });
+
+  test('a page that runs out of time stops early but never returns nothing', async () => {
+    const got = [];
+    let after = null;
+    do {
+      // An already-expired time budget: every page must still carry one doc.
+      const res = await exportPage(db, { kind: 'collection', name: 'bigDocs', after, timeBudgetMs: -1 });
+      expect(res.docs).toHaveLength(1);
+      got.push(...res.docs.map((d) => d.path));
+      after = res.next;
+    } while (after);
+    expect(got).toEqual(['bigDocs/b0', 'bigDocs/b1', 'bigDocs/b2', 'bigDocs/b3', 'bigDocs/b4', 'bigDocs/b5']);
+  });
+
   test('bad names and cursors are rejected, not run', async () => {
     await expect(exportPage(db, { kind: 'collection', name: 'a/b' })).rejects.toMatchObject({ statusCode: 400 });
     await expect(exportPage(db, { kind: 'collection', name: '__x__' })).rejects.toMatchObject({ statusCode: 400 });

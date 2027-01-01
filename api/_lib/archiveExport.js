@@ -30,6 +30,8 @@ export const KNOWN_SUBCOLLECTIONS = ['members', 'private', 'scores'];
 // "always include at least one document" can never overflow or stall.
 export const MAX_PAGE_DOCS = 400;
 export const PAGE_BYTE_BUDGET = 2_500_000;
+// A page also stops after this long, well inside the 60 s function limit.
+export const PAGE_TIME_BUDGET_MS = 20_000;
 const DISCOVERY_CONCURRENCY = 40;
 
 // Marker comment baked into the sealed ruleset so we can recognise it later.
@@ -180,11 +182,12 @@ function badRequest(message) {
 //
 // Returns { docs: [{ path, data }], next, subcollections }. `next` is null
 // when the collection is exhausted.
-export async function exportPage(db, { kind, name, after, discover, limit, byteBudget }) {
+export async function exportPage(db, { kind, name, after, discover, limit, byteBudget, timeBudgetMs }) {
   if (!isValidCollectionId(name)) throw badRequest('Invalid collection name');
   if (kind !== 'collection' && kind !== 'group') throw badRequest('kind must be "collection" or "group"');
   const pageLimit = Math.min(Math.max(1, Number(limit) || MAX_PAGE_DOCS), MAX_PAGE_DOCS);
   const budget = Math.max(1, Number(byteBudget) || PAGE_BYTE_BUDGET);
+  const maxMs = Number.isFinite(timeBudgetMs) ? timeBudgetMs : PAGE_TIME_BUDGET_MS;
 
   let q = (kind === 'group' ? db.collectionGroup(name) : db.collection(name))
     .orderBy(FieldPath.documentId());
@@ -199,24 +202,35 @@ export async function exportPage(db, { kind, name, after, discover, limit, byteB
       q = q.startAfter(String(after));
     }
   }
-  const snap = await q.limit(pageLimit).get();
-
+  const started = Date.now();
   const docs = [];
   const refs = [];
   let bytes = 0;
+  let seen = 0;
   let cursor = null;
   let truncated = false;
-  for (const d of snap.docs) {
+  // Streamed rather than fetched in one go. A collection of very large
+  // documents (cached leaderboards are close to Firestore's 1 MB cap) would
+  // otherwise pull hundreds of MB into memory before the byte budget could
+  // apply. Leaving the loop early cancels the rest of the query.
+  for await (const d of q.limit(pageLimit).stream()) {
     const isRootLevel = d.ref.parent.parent === null;
     if (kind === 'group' && isRootLevel) {
       // Root collection of the same name — exported separately. Still advance
       // the cursor past it so paging makes progress.
+      seen++;
       cursor = d.ref.path;
       continue;
     }
     const row = { path: d.ref.path, data: serializeValue(d.data()) };
     const size = Buffer.byteLength(JSON.stringify(row));
-    if (docs.length > 0 && bytes + size > budget) { truncated = true; break; }
+    // Always return at least one document, so a single oversized document
+    // or a slow read can never stall the export.
+    if (docs.length > 0 && (bytes + size > budget || Date.now() - started > maxMs)) {
+      truncated = true;
+      break;
+    }
+    seen++;
     docs.push(row);
     refs.push(d.ref);
     bytes += size;
@@ -233,7 +247,7 @@ export async function exportPage(db, { kind, name, after, discover, limit, byteB
     subcollections = [...found].sort();
   }
 
-  const exhausted = !truncated && snap.size < pageLimit;
+  const exhausted = !truncated && seen < pageLimit;
   return { docs, next: exhausted ? null : cursor, subcollections };
 }
 
@@ -359,6 +373,7 @@ export async function handleArchiveRequest(req, res, { db, admin, userId, role }
           name: req.query.name,
           after: req.query.after || null,
           discover: req.query.discover === '1',
+          limit: req.query.limit,
         }));
       }
       if (type === 'archiveAuthUsers') {

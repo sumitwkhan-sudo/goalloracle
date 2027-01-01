@@ -1065,10 +1065,11 @@ export const adminArchiveApi = {
   manifest: () => apiCall('admin?type=archiveManifest'),
   count: ({ kind, name }) =>
     apiCall(`admin?type=archiveCount&kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}`),
-  page: ({ kind, name, after, discover }) => {
+  page: ({ kind, name, after, discover, limit }) => {
     const qs = new URLSearchParams({ type: 'archivePage', kind, name });
     if (after) qs.set('after', after);
     if (discover) qs.set('discover', '1');
+    if (limit) qs.set('limit', String(limit));
     return apiCall(`admin?${qs.toString()}`);
   },
   authUsers: (pageToken) =>

@@ -102,6 +102,46 @@ describe('exportEverything', () => {
     await expect(exportEverything(api)).rejects.toThrow(/stalled/);
   });
 
+  test('after a failed page it asks for smaller pages, loses nothing, then grows back', async () => {
+    const all = mk('users', 1200);
+    const asked = [];
+    let failNext = true;
+    const api = {
+      manifest: async () => ({ generatedAt: 'x', collections: [{ name: 'users', count: all.length }], knownSubcollections: [] }),
+      count: async () => ({ count: all.length }),
+      page: async ({ after, limit }) => {
+        asked.push(limit ?? 'default');
+        // The first full-size page is "too heavy" and fails, like a timeout.
+        if (failNext) { failNext = false; throw new Error('504'); }
+        const size = limit || 400;
+        const start = after ? all.findIndex((d) => d.path === after) + 1 : 0;
+        const docs = all.slice(start, start + size);
+        return { docs, next: start + size < all.length ? docs[docs.length - 1].path : null, subcollections: [] };
+      },
+    };
+    const paths = [];
+    const { reconciliation } = await exportEverything(api, {
+      sleep: async () => {},
+      onItem: ({ docs }) => paths.push(...docs.map((d) => d.path)),
+    });
+    expect(asked.slice(0, 2)).toEqual(['default', 100]);
+    // Three clean pages at 100, three at 200, then back to the server default.
+    expect(asked).toEqual(['default', 100, 100, 100, 200, 200, 200, 'default']);
+    expect(paths).toEqual(all.map((d) => d.path));
+    expect(reconciliation[0]).toMatchObject({ exported: 1200, duplicates: 0, ok: true });
+  });
+
+  test('a page that keeps failing stops the run with the real error, at the smallest page size', async () => {
+    const asked = [];
+    const api = {
+      manifest: async () => ({ generatedAt: 'x', collections: [{ name: 'users', count: 3 }], knownSubcollections: [] }),
+      count: async () => ({ count: 3 }),
+      page: async ({ limit }) => { asked.push(limit ?? 'default'); throw new Error('permission denied'); },
+    };
+    await expect(exportEverything(api, { sleep: async () => {} })).rejects.toThrow('permission denied');
+    expect(asked).toEqual(['default', 100, 25, 6, 1, 1]);
+  });
+
   test('a flaky page is retried rather than failing the whole export', async () => {
     let failures = 2;
     const api = fakeApi({ 'collection:users': mk('users', 3) }, {
