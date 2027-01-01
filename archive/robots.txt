@@ -1,0 +1,5 @@
+# GoalOracle is paused. Only the home page is meaningful right now.
+User-agent: *
+Allow: /
+
+Sitemap: https://goaloracle.io/sitemap.xml
