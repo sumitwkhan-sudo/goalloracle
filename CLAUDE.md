@@ -9,8 +9,11 @@ they are intended. Restart only when the operator asks.
 
 **Current state: export window.** The app is still deployed so the
 operator can sign in, download the archive and seal the database
-(Admin → Archive). The four scheduled jobs are already removed. The
-next and last step is the switch-off itself: `vercel.json` builds the
+(Admin → Archive). The four scheduled jobs are already removed, and
+only 11 of the 34 API functions are deployed (the list is at the top of
+`.vercelignore`), so features such as news, live scores and Classic
+predictions answer "not found". The next and last step is the
+switch-off itself: `vercel.json` builds the
 pause page and `.vercelignore` excludes `api/` and `middleware.js`
 (see commit "Switch the site off (archive mode)" for the exact change).
 
@@ -30,16 +33,20 @@ pause page and `.vercelignore` excludes `api/` and `middleware.js`
 ### Hosting plan
 
 Vercel reported the team on the free Hobby plan from 1 Jan 2027 (it
-was Pro until then). Hobby refuses any scheduled job that runs more than once a day, which
-is why a build containing the old every-5-minutes `outreach-drain` job
-fails outright. The paused site needs nothing Hobby lacks. A full
-restart does (see step 1).
+was Pro until then). Hobby refuses two things the live app relied on,
+and a build that contains either one fails outright:
+
+- a scheduled job that runs more than once a day (the old
+  every-5-minutes `outreach-drain`), and
+- more than 12 serverless functions in one deployment (the app has 34).
+
+The paused site needs nothing Hobby lacks. A full restart does (step 1).
 
 ### Restart runbook
 
-1. **Check the Vercel plan.** The live app used an every-5-minutes
-   job and 34 API functions. If the team is still on Hobby, either
-   upgrade to Pro or keep the scheduled jobs daily-only.
+1. **Check the Vercel plan.** The live app needs Pro: it has an
+   every-5-minutes job and 34 API functions. Upgrade first, or the
+   build in step 6 will fail.
 2. **Restore the live deploy configuration** on a fresh branch:
    `git checkout 1d9923f -- vercel.json .vercelignore`
    (`1d9923f` is the last commit before the shutdown work). That brings
