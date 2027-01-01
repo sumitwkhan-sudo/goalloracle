@@ -1,37 +1,24 @@
 {
-  "functions": {
-    "api/**/*.js": {
-      "maxDuration": 60
-    }
-  },
-  "crons": [
-    { "path": "/api/cron/cleanup", "schedule": "0 4 * * *" },
-    { "path": "/api/cron/daily-report", "schedule": "0 8 * * *" },
-    { "path": "/api/cron/seo-check", "schedule": "0 5 * * *" },
-    { "path": "/api/cron/outreach-drain", "schedule": "*/5 * * * *" }
-  ],
+  "buildCommand": "npm run build:archive",
+  "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "/api/:path*" },
-    { "source": "/assets/:path*", "destination": "/assets/:path*" },
-    { "source": "/robots.txt", "destination": "/robots.txt" },
-    { "source": "/sitemap.xml", "destination": "/sitemap.xml" },
-    { "source": "/llms.txt", "destination": "/llms.txt" },
-    { "source": "/llms-full.txt", "destination": "/llms-full.txt" },
-    { "source": "/openapi.json", "destination": "/openapi.json" },
-    { "source": "/manifest.json", "destination": "/manifest.json" },
-    { "source": "/logo.svg", "destination": "/logo.svg" },
     { "source": "/__keys-q4k8n", "destination": "/keys-q4k8n.html" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/privacy", "destination": "/privacy.html" },
+    { "source": "/terms", "destination": "/terms.html" },
+    { "source": "/official-rules", "destination": "/official-rules.html" },
+    { "source": "/((?!api/|assets/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
-      "source": "/(robots.txt|sitemap.xml|llms.txt|llms-full.txt|openapi.json|manifest.json)",
+      "source": "/(.*)",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=3600, s-maxage=86400" }
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
       ]
     },
     {
-      "source": "/logo.svg",
+      "source": "/(logo.svg|logo-lockup-trophy.png)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=604800, s-maxage=604800" }
       ]

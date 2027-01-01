@@ -1,6 +1,14 @@
 # Files Vercel doesn't need — excluded from the deployment upload.
 # Keeps only what's needed to build + run (src/, api/, public/, config files).
 
+# ARCHIVE MODE (Jan 2027): the site is switched off. Leaving these two
+# lines in means Vercel deploys NO serverless functions and NO edge
+# middleware, so every /api/* address answers "not found". The code
+# itself is untouched in the repo. To restart, see "ARCHIVED" at the top
+# of CLAUDE.md (in short: revert the switch-off commit).
+api/
+middleware.js
+
 # Test files & tooling
 **/*.test.js
 **/*.test.jsx
