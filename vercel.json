@@ -1,24 +1,31 @@
 {
-  "buildCommand": "npm run build:archive",
-  "outputDirectory": "dist",
+  "functions": {
+    "api/**/*.js": {
+      "maxDuration": 60
+    }
+  },
   "rewrites": [
+    { "source": "/api/:path*", "destination": "/api/:path*" },
+    { "source": "/assets/:path*", "destination": "/assets/:path*" },
+    { "source": "/robots.txt", "destination": "/robots.txt" },
+    { "source": "/sitemap.xml", "destination": "/sitemap.xml" },
+    { "source": "/llms.txt", "destination": "/llms.txt" },
+    { "source": "/llms-full.txt", "destination": "/llms-full.txt" },
+    { "source": "/openapi.json", "destination": "/openapi.json" },
+    { "source": "/manifest.json", "destination": "/manifest.json" },
+    { "source": "/logo.svg", "destination": "/logo.svg" },
     { "source": "/__keys-q4k8n", "destination": "/keys-q4k8n.html" },
-    { "source": "/privacy", "destination": "/privacy.html" },
-    { "source": "/terms", "destination": "/terms.html" },
-    { "source": "/official-rules", "destination": "/official-rules.html" },
-    { "source": "/((?!api/|assets/).*)", "destination": "/index.html" }
+    { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [
     {
-      "source": "/(.*)",
+      "source": "/(robots.txt|sitemap.xml|llms.txt|llms-full.txt|openapi.json|manifest.json)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "X-Frame-Options", "value": "DENY" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+        { "key": "Cache-Control", "value": "public, max-age=3600, s-maxage=86400" }
       ]
     },
     {
-      "source": "/(logo.svg|logo-lockup-trophy.png)",
+      "source": "/logo.svg",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=604800, s-maxage=604800" }
       ]
