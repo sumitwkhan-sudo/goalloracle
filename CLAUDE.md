@@ -7,17 +7,18 @@ Everything below this section describes the app as it was when live.
 Do not "fix" missing scheduled jobs, a missing API or the pause page:
 they are intended. Restart only when the operator asks.
 
-**Current state: export window.** The app is still deployed so the
-operator can sign in, download the archive and seal the database
-(Admin → Archive). The four scheduled jobs are already removed, and
-only 11 of the 34 API functions are deployed (the list is at the top of
-`.vercelignore`), so features such as news, live scores and Classic
-predictions answer "not found". The next and last step is the
-switch-off itself: `vercel.json` builds the
-pause page and `.vercelignore` excludes `api/` and `middleware.js`
-(see commit "Switch the site off (archive mode)" for the exact change).
+**Current state: switched off (1 January 2027).** The public site is
+the static pause page, the API is not deployed, and there are no
+scheduled jobs. The operator downloaded the archive and sealed the
+database from Admin → Archive first. The seal was then confirmed from
+outside: documents that anyone could read under the old rules
+(`/settings/*`, `/leagues/global-simple`, `/matchResults/*`) now answer
+"permission denied" to an anonymous request.
 
-### What "off" means once the switch-off lands
+The switch-off is two files: `vercel.json` builds the pause page and
+`.vercelignore` excludes `api/` and `middleware.js`.
+
+### What "off" means
 
 | Part | State |
 |---|---|
@@ -25,7 +26,7 @@ pause page and `.vercelignore` excludes `api/` and `middleware.js`
 | API | Not deployed. `.vercelignore` excludes `api/` and `middleware.js`, so every `/api/*` address returns "not found". The code is untouched in the repo. |
 | Scheduled jobs | None. The `crons` block was removed from `vercel.json`. |
 | Database | All Firestore data is kept. The security rules are replaced with a deny-all "seal" from Admin → Archive, so browsers cannot read or write anything. The Firebase console still can. |
-| Pre-seal rules | Saved in Firestore at `/config/archivedFirestoreRules` and in the operator's archive ZIP as `firestore-rules-live.txt`. Firebase console → Firestore → Rules also keeps a version history. |
+| Pre-seal rules | The Seal button saves them in Firestore at `/config/archivedFirestoreRules`, and the archive ZIP carries a copy as `firestore-rules-live.txt` (neither was checked from outside). Firebase console → Firestore → Rules keeps a version history either way. |
 | Data copy | The operator holds an offline ZIP (`goaloracle-archive-YYYY-MM-DD.zip`) downloaded from Admin → Archive: raw JSON per collection, spreadsheets, final leaderboards, checksums. It contains personal data. |
 | Sign-in accounts | Firebase Auth users are untouched. |
 | Contact | `support@goaloracle.io` is no longer monitored. The pause page reveals the operator's contact address on click (assembled in script so it is not in the page source). |

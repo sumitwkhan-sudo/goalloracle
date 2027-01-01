@@ -1,27 +1,12 @@
 # Files Vercel doesn't need — excluded from the deployment upload.
 # Keeps only what's needed to build + run (src/, api/, public/, config files).
 
-# EXPORT WINDOW (Jan 2027): the free Vercel plan allows 12 functions per
-# deployment and the app has 34. Until the switch-off, only what sign-in,
-# the Admin page and the archive export need is deployed (11 functions):
-#   admin, auth/google, auth/request-code, auth/verify-code, client-log,
-#   health, leagues, public, simple-leaderboard, simple-predictions, user
-# Everything listed here answers "not found". The code stays in the repo.
-api/cron/
-api/reminders/
-api/webhooks/
-api/actual-bracket.js
-api/copy-predictions.js
-api/feedback.js
-api/live-scores.js
-api/migrate-anon-picks.js
-api/news.js
-api/oracle.js
-api/predictions.js
-api/simple-consensus.js
-api/spicy-stats.js
-api/survey.js
-api/unsubscribe.js
+# ARCHIVE MODE (Jan 2027): the site is switched off. Leaving these two
+# lines in means Vercel deploys NO serverless functions and NO edge
+# middleware, so every /api/* address answers "not found". The code
+# itself is untouched in the repo. To restart, see "ARCHIVED" at the top
+# of CLAUDE.md (in short: revert the switch-off commit).
+api/
 middleware.js
 
 # Test files & tooling
